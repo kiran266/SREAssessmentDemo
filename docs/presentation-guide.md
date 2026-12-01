@@ -81,8 +81,8 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 
 ## What to say about the gaps (say it first)
 
-"Here is what I did not do, and why." Then read the "Not done" rows: no alert on Cloud Armor denies yet, no tracing or
-profiling instrumentation, public nodes, the main apps do not use Secret Manager (only a demo workload does), and the
+"Here is what I did not do, and why." Then read the "Not done" rows: no alert on Cloud Armor denies yet, tracing only in the secondary cluster (the primary is not rolled yet), no
+profiling, public nodes, the main apps do not use Secret Manager (only a demo workload does), and the
 full Terraform has not been re-run from a clean project. This builds trust; do not wait to be asked.
 
 ## Likely questions and answers
@@ -151,9 +151,9 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Twenty-four logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Twenty-eight logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
-25. *What would you do with another day?* Alert on Cloud Armor denies, private nodes, tracing, and a clean
+25. *What would you do with another day?* Alert on Cloud Armor denies, finish the tracing rollout (primary cluster, cluster labels, more node headroom), private nodes, and a clean
     rebuild test.
 26. *What does it cost?* About $5 to $6 per day by my estimate, mostly the two clusters. I have not compared it with the
     billing console.

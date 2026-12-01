@@ -1,0 +1,61 @@
+Cloud Trace: tracing in the apps (v2) and the canary rollout on the secondary cluster, 2026-12-01
+
+STATE AT THE END: the secondary cluster (gke-secondary) runs the v2 (traced) images; the primary (gke-primary) is still on v1.
+Terraform matches the live state (03-workloads plan exit code 0; image_tag_secondary defaults to v2).
+
+--- 1. Local tests before anything touched a cluster (containers run non-root, read-only filesystem, no capabilities)
+  tracing off (default)                    app behaves exactly as v1, identical log format, no tracing log lines
+  tracing on, Google exporter, no creds    setup fails, is caught and logged as a WARNING, the app keeps serving 200/500 as normal
+  two apps, console exporter, header X-Cloud-Trace-Context sent to app-a /call-b:
+    same trace ID in both apps; app-a SERVER span parent = the header's span ID; app-a CLIENT span is its child;
+    app-b SERVER span is the child of the client span. /healthz and /readyz create no spans.
+    After excluding the ASGI receive/send spans: 3 spans for /call-b (68.9 ms, 18.0 ms, 14.2 ms), 1 span for other requests.
+  log correlation: both apps' log lines carry logging.googleapis.com/trace, /spanId and /trace_sampled with the same trace ID.
+  start time at 0.25 CPU (idle machine, 3 runs each): v1 3.0 to 4.1 s, v2 7.6 to 8.0 s to answer /readyz (tracing about doubles start time).
+
+--- 2. Canary rollout of the secondary (terraform apply 14:09:09 to 14:11:38 local, 6 changed: 4 ConfigMaps, 2 Deployments)
+  Measured by a probe pod INSIDE the secondary (observability/load-test/rollout-probe.yaml): about 4 requests/s through the load balancer
+  to /a/, /b/ and /a/call-b, 5 s timeout.
+    20:08:55  baseline            ok=300  bad=0   served_by_secondary=300  served_by_primary=0
+    20:09:57  NON-200 code=000 path=/a/call-b          (curl gave up at its 5 s timeout)
+    20:11:36  NON-200 code=000 path=/a/                (same)
+    20:17:46  SUMMARY ok=2452 bad=2 served_by_secondary=2210 served_by_primary=242
+  Result: 2 of 2,454 requests failed (0.08%). Both were stalls, not errors. Zero failures before the rollout and zero in the
+  roughly 1,500 requests after it. This is NOT "zero failed requests".
+  Load balancer logs for the two: status empty, statusDetails client_disconnected_before_any_response, latency 4.94 s and 4.96 s
+  (the probe's own 5 s timeout). No 5xx were logged in the window.
+  The load balancer shifted some traffic to the primary during the rollout (7 requests at 20:10:16, 73 by 20:11:55).
+
+--- 3. What happened in the cluster during the rollout
+  - The single secondary node was at 88% CPU requests (831m of 940m). The surge pods hit "Insufficient cpu" (FailedScheduling).
+  - The cluster autoscaler added a second node (20:10:07). It is still there (2 nodes) and scales back down when idle.
+  - At 20:10:15 two OLD pods (app-a-7449b6889d-dbdnl, app-b-679f54b86b-l7hn9) were PREEMPTED by higher-priority system pods, so they
+    stopped abruptly.
+  - The old (v1) pods have no preStop hook, so every old pod stopped without a drain. The hook added in this rollout protects only
+    pods created from the new template. The stalled /a/call-b request began about 4 s after an old app-b pod was killed
+    (/a/call-b depends on app-b). The second stall began about 3 s before the last old app-a pod was killed. Plausible link,
+    not proven.
+  - New pods took 24 to 35 s from container start to Ready (contention, a fresh node and image pull), against a liveness probe that gives
+    up after about 35 s. Readiness and liveness probes failed on new pods during startup; restarts stayed 0.
+  - Rollout duration: Terraform reported 2 min 27 s per deployment.
+
+--- 4. Cloud Trace shows the traces (read back through the Cloud Trace API)
+  trace a1b2c3d4e5f607180000000000000000, from a request sent inside the secondary app-a pod with an always-sampled trace ID:
+    GET /call-b   RPC_SERVER  parent=1 (the header's span)          147.1 ms
+    GET           RPC_CLIENT  parent=/call-b server span             50.6 ms   url http://app-b.app-b.svc.cluster.local/items
+    GET /items    RPC_SERVER  parent=the client span (app-b)          2.2 ms
+    GET /         RPC_SERVER  parent=1 (second request, same trace id) 2.4 ms
+  Span labels include /http/status_code, /http/route, /http/url, gcp.project_id and g.co/agent (opentelemetry-python 1.45.3;
+  google-cloud-trace-exporter 1.15.0). The spans do NOT carry service, cluster or pod: the exporter only forwards resource attributes
+  matching a regex that is not set yet. Known gap, fix needs a new image.
+  Pods log: tracing enabled: exporter=gcp sample_ratio=0.25 (both apps, secondary).
+
+--- 5. Overhead and regression
+  v2 pods at rest: 6 to 8m CPU, 52 to 59 MiB memory (v1 pods: 4 to 5m, 31 to 40 MiB). Limits are 250m and 192 MiB.
+  scripts/verify.ps1 -Domain sreassessment-demo.com: all 24 checks PASS (secondary reported 2 nodes).
+  Primary cluster untouched: still image :v1, no pod restarts; only its ConfigMaps gained the (ignored) tracing settings.
+
+--- 6. Things NOT done
+  The primary has not been rolled. The exporter resource labels, a startupProbe, node headroom for rollouts and the LB traffic shift
+  are open (see decisions.md D12). Sampling behaviour against the load balancer's trace header was not separately verified; the test
+  used a trace ID that is always sampled.

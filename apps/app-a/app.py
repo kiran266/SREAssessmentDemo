@@ -24,6 +24,13 @@ POD_NAME = os.getenv("HOSTNAME", socket.gethostname())
 APP_B_URL = os.getenv("APP_B_URL", "")
 GREETING = os.getenv("GREETING", "hello from app-a")
 
+# Tracing is off unless TRACING_ENABLED=true, so v1 behaviour is the default.
+TRACING_ENABLED = os.getenv("TRACING_ENABLED", "false").lower() == "true"
+TRACE_SAMPLE_RATIO = float(os.getenv("TRACE_SAMPLE_RATIO", "0.25"))
+TRACE_EXPORTER = os.getenv("TRACE_EXPORTER", "gcp")  # "console" is for local tests only
+GCP_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
+_trace_api = None  # set by setup_tracing() when tracing is active
+
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
@@ -35,6 +42,13 @@ class JsonFormatter(logging.Formatter):
             "pod": POD_NAME,
             "version": VERSION,
         }
+        if _trace_api is not None:
+            # Cloud Logging turns these fields into the log entry's trace, so a trace links to its logs.
+            ctx = _trace_api.get_current_span().get_span_context()
+            if ctx.is_valid:
+                entry["logging.googleapis.com/trace"] = f"projects/{GCP_PROJECT}/traces/{ctx.trace_id:032x}"
+                entry["logging.googleapis.com/spanId"] = f"{ctx.span_id:016x}"
+                entry["logging.googleapis.com/trace_sampled"] = bool(ctx.trace_flags.sampled)
         entry.update(getattr(record, "fields", {}))
         return json.dumps(entry)
 
@@ -141,3 +155,53 @@ async def call_b():
     except httpx.HTTPError as exc:
         log.error(f"call to app-b failed: {exc}")
         return JSONResponse(status_code=502, content={**info(), "error": "app-b unreachable"})
+
+def setup_tracing(fastapi_app: FastAPI) -> None:
+    """Send traces to Cloud Trace. Any failure is logged and the app keeps serving without tracing."""
+    global _trace_api
+    if not TRACING_ENABLED:
+        return
+    try:
+        from opentelemetry import propagate, trace
+        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+        from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
+        from opentelemetry.propagators.cloud_trace_propagator import CloudTraceFormatPropagator
+        from opentelemetry.propagators.composite import CompositePropagator
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
+        from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
+        from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+
+        if TRACE_EXPORTER == "console":
+            exporter = ConsoleSpanExporter(out=sys.stdout, formatter=lambda span: span.to_json(indent=None) + "\n")
+        else:
+            from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
+
+            exporter = CloudTraceSpanExporter(project_id=GCP_PROJECT or None)
+
+        resource = Resource.create(
+            {
+                "service.name": APP_NAME,
+                "service.version": VERSION,
+                "k8s.cluster.name": CLUSTER_NAME,
+                "k8s.pod.name": POD_NAME,
+            }
+        )
+        # TraceIdRatioBased decides from the trace ID, so every service in a trace makes the same decision.
+        provider = TracerProvider(resource=resource, sampler=TraceIdRatioBased(TRACE_SAMPLE_RATIO))
+        provider.add_span_processor(BatchSpanProcessor(exporter))
+        trace.set_tracer_provider(provider)
+        # The load balancer sends X-Cloud-Trace-Context; app-to-app calls also carry W3C traceparent.
+        propagate.set_global_textmap(CompositePropagator([CloudTraceFormatPropagator(), TraceContextTextMapPropagator()]))
+        # excluded_urls: no spans for health probes. exclude_spans: drop the ASGI receive/send child spans, which add
+        # three spans per request and no information.
+        FastAPIInstrumentor.instrument_app(fastapi_app, excluded_urls="healthz,readyz", exclude_spans=["receive", "send"])
+        HTTPXClientInstrumentor().instrument()
+        _trace_api = trace
+        log.info(f"tracing enabled: exporter={TRACE_EXPORTER} sample_ratio={TRACE_SAMPLE_RATIO}")
+    except Exception as exc:  # tracing must never stop the app from serving
+        log.warning(f"tracing setup failed, continuing without tracing: {exc}")
+
+
+setup_tracing(app)

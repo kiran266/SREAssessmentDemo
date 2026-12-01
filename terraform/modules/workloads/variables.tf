@@ -33,3 +33,27 @@ variable "cpu_target_percent" {
   type    = number
   default = 70
 }
+
+variable "project_id" {
+  description = "GCP project ID; used as GOOGLE_CLOUD_PROJECT so traces and log entries reference the right project."
+  type        = string
+  default     = ""
+}
+
+variable "tracing_enabled" {
+  description = "Put the tracing settings in each app's ConfigMap. Only images built with tracing (v2 and later) act on them; v1 ignores them."
+  type        = bool
+  default     = false
+}
+
+variable "trace_sample_ratio" {
+  description = "Fraction of requests traced (0 to 1)."
+  type        = number
+  default     = 0.25
+}
+
+variable "pre_stop_drain_seconds" {
+  description = "Seconds a pod sleeps in a preStop hook before SIGTERM, so the load balancer stops routing to it first. 0 = no hook. Must stay below terminationGracePeriodSeconds (30)."
+  type        = number
+  default     = 0
+}

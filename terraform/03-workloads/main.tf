@@ -52,11 +52,16 @@ module "workloads_primary" {
     kubernetes = kubernetes.primary
   }
 
-  cluster_name   = "gke-primary"
-  image_registry = local.registry
-  image_tag      = var.image_tag
-  replicas       = var.replicas
-  gsa_emails     = { for k, sa in google_service_account.app : k => sa.email }
+  cluster_name       = "gke-primary"
+  image_registry     = local.registry
+  image_tag          = var.image_tag
+  replicas           = var.replicas
+  gsa_emails         = { for k, sa in google_service_account.app : k => sa.email }
+  project_id         = var.project_id
+  tracing_enabled    = var.tracing_enabled
+  trace_sample_ratio = var.trace_sample_ratio
+
+  pre_stop_drain_seconds = var.pre_stop_drain_seconds_primary
 
   depends_on = [google_service_account_iam_member.workload_identity]
 }
@@ -68,11 +73,16 @@ module "workloads_secondary" {
     kubernetes = kubernetes.secondary
   }
 
-  cluster_name   = "gke-secondary"
-  image_registry = local.registry
-  image_tag      = var.image_tag
-  replicas       = var.replicas
-  gsa_emails     = { for k, sa in google_service_account.app : k => sa.email }
+  cluster_name       = "gke-secondary"
+  image_registry     = local.registry
+  image_tag          = coalesce(var.image_tag_secondary, var.image_tag)
+  replicas           = var.replicas
+  gsa_emails         = { for k, sa in google_service_account.app : k => sa.email }
+  project_id         = var.project_id
+  tracing_enabled    = var.tracing_enabled
+  trace_sample_ratio = var.trace_sample_ratio
+
+  pre_stop_drain_seconds = var.pre_stop_drain_seconds
 
   depends_on = [google_service_account_iam_member.workload_identity]
 }

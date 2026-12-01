@@ -11,6 +11,7 @@ These are estimates from list prices I remembered, not looked up and not read fr
 | 2 nodes, `e2-medium` | About $0.07/hr in total |
 | Node disks, 2 x 30 GB | About $0.01/hr |
 | Global load balancer forwarding rule and static IP | About $0.03/hr |
+| Second secondary node (added by the autoscaler during a rollout) | A few cents an hour while it exists; it scales back down when idle |
 | Cloud Armor policy with 4 rules and test traffic | About $0.35 a day (policy about $5 a month, each rule about $1 a month, $0.75 per million requests; estimate, not checked against billing) |
 | Node external IPs | About $0.01/hr |
 | Logging, BigQuery, Artifact Registry, state bucket, Grafana Cloud | Pennies per day at this volume (free tiers) |

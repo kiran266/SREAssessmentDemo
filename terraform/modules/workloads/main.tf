@@ -53,6 +53,11 @@ resource "kubernetes_config_map_v1" "app" {
       CLUSTER_NAME = var.cluster_name
       APP_VERSION  = var.image_tag
     },
+    var.tracing_enabled ? {
+      TRACING_ENABLED      = "true"
+      TRACE_SAMPLE_RATIO   = tostring(var.trace_sample_ratio)
+      GOOGLE_CLOUD_PROJECT = var.project_id
+    } : {},
     each.value.extra_env,
   )
 }
@@ -149,6 +154,19 @@ resource "kubernetes_deployment_v1" "app" {
             }
             initial_delay_seconds = 3
             period_seconds        = 5
+          }
+
+          # Gives the load balancer time to stop routing to a pod before it receives SIGTERM, so a rolling
+          # update does not fail requests that arrive while the pod is being removed from the NEG.
+          dynamic "lifecycle" {
+            for_each = var.pre_stop_drain_seconds > 0 ? [1] : []
+            content {
+              pre_stop {
+                exec {
+                  command = ["sleep", tostring(var.pre_stop_drain_seconds)]
+                }
+              }
+            }
           }
 
           security_context {

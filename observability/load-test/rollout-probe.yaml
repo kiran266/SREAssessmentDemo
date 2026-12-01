@@ -1,0 +1,66 @@
+# Rollout probe: measures failed requests while a deployment is being updated.
+#
+# Run it INSIDE the cluster you are rolling. From a pod in the secondary cluster the global load balancer picks the
+# secondary's pods (nearest backend), so this exercises the rollout. From your laptop it would mostly hit the primary.
+#
+#   kubectl --context secondary apply -f observability/load-test/rollout-probe.yaml
+#   ... run the rollout ...
+#   kubectl --context secondary -n loadgen logs job/rollout-probe
+#   kubectl --context secondary -n loadgen delete job rollout-probe
+#
+# It sends about 4 requests a second (under the Cloud Armor limit of 600 a minute per IP) to /a/, /b/ and /a/call-b,
+# prints every response that is not HTTP 200 with a timestamp, and ends with a SUMMARY line.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rollout-probe
+  namespace: loadgen
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: rollout-probe
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: probe
+          image: curlimages/curl:8.10.1
+          env:
+            - name: BASE_URL
+              value: https://www.sreassessment-demo.com
+            - name: DURATION_S
+              value: "600"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              ok=0; bad=0; sec=0; prim=0; n=0
+              end=$(( $(date +%s) + DURATION_S ))
+              echo "probe start $(date -u +%H:%M:%S) base=$BASE_URL for ${DURATION_S}s"
+              while [ "$(date +%s)" -lt "$end" ]; do
+                for p in /a/ /b/ /a/call-b; do
+                  out=$(curl -s -m 5 -w '|%{http_code}' "$BASE_URL$p" 2>/dev/null)
+                  code=${out##*|}
+                  body=${out%|*}
+                  if [ "$code" = "200" ]; then
+                    ok=$((ok+1))
+                    case "$body" in
+                      *gke-secondary*) sec=$((sec+1)) ;;
+                      *gke-primary*) prim=$((prim+1)) ;;
+                    esac
+                  else
+                    bad=$((bad+1)); echo "$(date -u +%H:%M:%S) NON-200 code=$code path=$p"
+                  fi
+                done
+                n=$((n+1))
+                if [ $((n % 100)) -eq 0 ]; then echo "$(date -u +%H:%M:%S) progress ok=$ok bad=$bad served_by_secondary=$sec served_by_primary=$prim"; fi
+                sleep 0.4
+              done
+              echo "SUMMARY ok=$ok bad=$bad served_by_secondary=$sec served_by_primary=$prim end=$(date -u +%H:%M:%S)"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi

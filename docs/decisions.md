@@ -17,6 +17,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
 | D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Accepted (both phases applied) |
 | D11 | Cloud Armor WAF policy, preview first, then enforce all three rules | Accepted (enforcing) |
+| D12 | Cloud Trace with OpenTelemetry, canary on the secondary cluster first | Secondary done, primary pending |
 
 ---
 
@@ -164,3 +165,28 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Query 08 fix:** it originally read only the preview fields, which stop being populated once rules are enforced. Rewritten to read the enforced fields (BigQuery had already added them, including the matched OWASP rule IDs).
 - **Follow-up requested (not done yet): monitoring on Cloud Armor denies.** Natural pieces: a log-based metric counting enforced DENY outcomes per rule (1000, 1010, 1020), an alert policy on a spike, and a Grafana panel. Needs its own plan and approval.
 - **Risks left:** false positives once enforced; the policy only covers traffic through the load balancer; preconfigured rules reduce risk and do not replace secure code.
+
+## D12. Cloud Trace with OpenTelemetry, canary on the secondary cluster first
+
+- **Context:** Metrics say *that* something is slow and logs say *what* happened in one component, but nothing showed *where* time went across app-a, its call to app-b and the network. The brief lists tracing. The Cloud Trace API and the `cloudtrace.agent` role were already in place.
+- **Decision:** Instrument both apps with OpenTelemetry (FastAPI server spans, httpx client spans, the Google Cloud Trace exporter, Google trace-context propagation so apps join the trace ID the load balancer assigns). New image tag `v2`; `v1` stays in the registry. Tracing is off unless `TRACING_ENABLED=true`, and any setup failure is caught, so it can never stop the app serving.
+- **Choices you made:** 25% sampling, and the trace ID added to app log lines (so a trace links to its logs and load balancer logs join app logs).
+- **Design details:** health probes create no spans; the ASGI receive/send child spans are excluded (they tripled the span count for no information); sampling is `TraceIdRatioBased`, so every service in a trace makes the same decision. At about 1.3 spans per request, even a constant 1,000 requests a minute at 25% stays well under the free tier (2.5 million spans a month, then $0.20 per million, confirmed on Google's pricing page).
+- **Rollout design:** a per-cluster image tag (`image_tag_secondary`) so the secondary can run `v2` while the primary stays on `v1`. A 10-second `preStop` drain was added per cluster (`pre_stop_drain_seconds`), off for the primary until its turn, so the canary did not touch the primary.
+- **Tested locally first** under the cluster's restrictions (non-root, read-only filesystem, no capabilities): tracing off behaves exactly as v1; tracing on without credentials logs a warning and keeps serving; a trace propagates from app-a through its outgoing call into app-b with correct parent and child spans.
+- **Availability was measured, not assumed.** A probe inside the secondary cluster (`observability/load-test/rollout-probe.yaml`) sent about 4 requests a second through the load balancer during the rollout: **2 failed out of 2,454 (0.08%)**, both stalls that hit the probe's 5-second timeout, with none before and none in the roughly 1,500 requests after. This is **not zero**, and the docs must not say "zero downtime". The service stayed up and the load balancer shifted some traffic to the primary.
+- **Findings from the rollout (the useful part):**
+  - *Capacity:* the secondary's single node was at 88% CPU requests, so surge pods could not schedule, the autoscaler added a second node, and two old pods were preempted by system pods.
+  - *No drain for the first transition:* the old v1 pods have no `preStop` hook, so the first v1 to v2 change can never benefit from it. Both stalled requests started within seconds of old pods being killed (plausible link, not proven).
+  - *Slower start:* v2 takes about 8 s to be ready against about 3 to 4 s for v1 at the same CPU limit on an idle machine, and 24 to 35 s in the contended cluster, against a liveness probe that gives up after about 35 s. Restarts stayed at 0, but the margin is thin.
+  - *Overhead:* about 20 MiB more memory and a few millicores per pod, well inside the limits.
+- **Result:** both v2 apps log `tracing enabled`, and traces were read back from the Cloud Trace API: `/call-b` shows app-a (147 ms), its outgoing call to `app-b.app-b.svc.cluster.local/items` (51 ms) and app-b (2.2 ms) as a parent/child chain. `verify.ps1` passes 24 of 24 and Terraform matches the live state (`image_tag_secondary` defaults to `v2`). Evidence: `18-cloud-trace-canary.txt`.
+- **Known gap:** spans carry the project and HTTP details but **not the cluster, pod or service name**, because the exporter forwards resource attributes only when a regex is set. In a two-cluster setup that is exactly the detail you want. Fix: pass a resource regex to the exporter (needs a new image).
+- **Not done / open before rolling the primary:**
+  1. Fix the missing cluster labels (new image, say `v3`).
+  2. Add a `startupProbe` so a slow start cannot trigger the liveness probe.
+  3. Give the nodes headroom for the rollout (a second node in advance, or roll one app at a time), because the same capacity squeeze applies to the primary.
+  4. Consider shifting traffic away from the cluster being rolled at the load balancer, so users never see the stalls, with a probe to prove it.
+  5. Then roll the primary (and the secondary again if the image changes), measured the same way.
+- **Costs and side effects:** the autoscaler's second secondary node costs a few cents an hour while it exists and should scale back down when idle; `v2` images add pennies of registry storage.
+- **Rollback:** set `image_tag_secondary` to `v1` and apply. The extra ConfigMap keys are ignored by v1.
