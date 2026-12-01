@@ -1,0 +1,87 @@
+﻿# Global load balancer evidence (captured 2026-12-01 04:54:30Z)
+## terraform output (04-lb)
+backend_services = {
+  "app-a" = "app-a-backend"
+  "app-b" = "app-b-backend"
+}
+lb_ip = "136.82.131.17"
+urls = {
+  "app_a" = "http://136.82.131.17/a/"
+  "app_a_root" = "http://136.82.131.17/"
+  "app_b" = "http://136.82.131.17/b/"
+}
+## curl -s -w '%{http_code}' for each route
+--- GET http://136.82.131.17/
+{"app":"app-a","cluster":"gke-primary","pod":"app-a-7449b6889d-xv5mm","version":"v1","message":"hello from app-a"}
+HTTP 200
+--- GET http://136.82.131.17/a/
+{"app":"app-a","cluster":"gke-primary","pod":"app-a-7449b6889d-xv5mm","version":"v1","message":"hello from app-a"}
+HTTP 200
+--- GET http://136.82.131.17/b/
+{"app":"app-b","cluster":"gke-primary","pod":"app-b-679f54b86b-9mjm6","version":"v1","message":"hello from app-b","catalog":"demo-catalog"}
+HTTP 200
+--- GET http://136.82.131.17/a/call-b
+{"app":"app-a","cluster":"gke-primary","pod":"app-a-7449b6889d-ncpw8","version":"v1","app_b_status":200,"app_b":{"app":"app-b","cluster":"gke-primary","pod":"app-b-679f54b86b-6d4rk","version":"v1","catalog":"demo-catalog","items":[{"id":1,"name":"widget","price":9.99},{"id":2,"name":"gadget","price":19.5},{"id":3,"name":"gizmo","price":4.25}]}}
+HTTP 200
+--- GET http://136.82.131.17/b/items
+{"app":"app-b","cluster":"gke-primary","pod":"app-b-679f54b86b-9mjm6","version":"v1","catalog":"demo-catalog","items":[{"id":1,"name":"widget","price":9.99},{"id":2,"name":"gadget","price":19.5},{"id":3,"name":"gizmo","price":4.25}]}
+HTTP 200
+--- GET http://136.82.131.17/a/error
+{"app":"app-a","cluster":"gke-primary","pod":"app-a-7449b6889d-ncpw8","version":"v1","error":"controlled failure"}
+HTTP 500
+--- GET http://136.82.131.17/b/items/99
+{"app":"app-b","cluster":"gke-primary","pod":"app-b-679f54b86b-6d4rk","version":"v1","error":"item not found"}
+HTTP 404
+## backend health (gcloud compute backend-services get-health)
+--- app-a-backend
+
+---
+status:
+  healthStatus:
+  - healthState: HEALTHY
+    ipAddress: 10.21.0.14
+    port: 8080
+  - healthState: HEALTHY
+    ipAddress: 10.21.0.15
+    port: 8080
+---
+status:
+  healthStatus:
+  - healthState: HEALTHY
+    ipAddress: 10.20.0.13
+    port: 8080
+  - healthState: HEALTHY
+    ipAddress: 10.20.0.15
+    port: 8080
+
+
+--- app-b-backend
+
+---
+status:
+  healthStatus:
+  - healthState: HEALTHY
+    ipAddress: 10.21.0.16
+    port: 8080
+  - healthState: HEALTHY
+    ipAddress: 10.21.0.13
+    port: 8080
+---
+status:
+  healthStatus:
+  - healthState: HEALTHY
+    ipAddress: 10.20.0.16
+    port: 8080
+  - healthState: HEALTHY
+    ipAddress: 10.20.0.14
+    port: 8080
+
+
+## forwarding rule
+
+NAME: sre-http-forwarding-rule
+IP_ADDRESS: 136.82.131.17
+PORT_RANGE: 80-80
+LOAD_BALANCING_SCHEME: EXTERNAL_MANAGED
+
+

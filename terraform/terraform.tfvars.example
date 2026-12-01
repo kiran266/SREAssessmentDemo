@@ -1,0 +1,25 @@
+# Copy to terraform/terraform.tfvars (gitignored) and edit.
+# All layers read this same file:  terraform plan -var-file=../terraform.tfvars
+
+project_id = "sre-assessment-516401-d6"
+
+primary_region   = "us-central1"
+primary_zone     = "us-central1-a"
+secondary_region = "us-east1"
+secondary_zone   = "us-east1-b"
+
+# Public IP allowed to reach the Kubernetes API (find yours: curl.exe -s https://api.ipify.org)
+authorized_ip_cidr = "YOUR_PUBLIC_IP/32"
+
+# Cloud NAT is only needed for private nodes; off keeps cost down.
+enable_nat = false
+
+# BigQuery location for the log-export datasets.
+bq_location = "US"
+
+# Optional IAM members per team, for example ["user:name@example.com", "group:sre@example.com"].
+team_members = {
+  dev = []
+  ops = []
+  sre = []
+}

@@ -1,0 +1,48 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Credentials and secrets
+*.pem
+*.key
+*.p12
+*.pfx
+*-key.json
+*credentials*.json
+service-account*.json
+sa-key*.json
+application_default_credentials.json
+.env
+.env.*
+!.env.example
+secrets/
+
+# Kubernetes
+kubeconfig
+*.kubeconfig
+.kube/
+
+# Local tooling
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db

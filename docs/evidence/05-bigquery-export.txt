@@ -1,0 +1,74 @@
+﻿# BigQuery log export evidence (captured 2026-12-01 05:04:44Z)
+## load generators
+local (primary region): sent 2064 requests in 240s  HTTP 200: 1854, 404: 86, 500: 123, 0: 1
+in-cluster job in gke-secondary: sent 1876 requests in 240s  HTTP 200: 1674, 404: 70, 500: 132
+## app_logs.stdout entries by serving cluster and app
++---------------+-------+---------+
+|    cluster    |  app  | entries |
++---------------+-------+---------+
+| gke-primary   | app-a |    1083 |
+| gke-primary   | app-b |    1402 |
+| gke-secondary | app-a |     981 |
+| gke-secondary | app-b |    1219 |
++---------------+-------+---------+
+## lb_logs.requests: row count and latest entry
++-------------+---------------------+
+| lb_requests |     last_lb_log     |
++-------------+---------------------+
+|        4021 | 2026-12-01 05:03:30 |
++-------------+---------------------+
+## app_logs.stdout schema (selected paths)
+field_path,data_type
+jsonPayload.app,STRING
+jsonPayload.cluster,STRING
+jsonPayload.latency_ms,FLOAT64
+jsonPayload.message,STRING
+jsonPayload.method,STRING
+jsonPayload.path,STRING
+jsonPayload.pod,STRING
+jsonPayload.status,FLOAT64
+jsonPayload.version,STRING
+resource.labels.cluster_name,STRING
+resource.labels.container_name,STRING
+resource.labels.location,STRING
+resource.labels.namespace_name,STRING
+resource.labels.pod_name,STRING
+resource.labels.project_id,STRING
+severity,STRING
+textPayload,STRING
+timestamp,TIMESTAMP
+trace,STRING
+## lb_logs.requests schema (selected paths)
+field_path,data_type
+httpRequest.cacheFillBytes,INT64
+httpRequest.cacheHit,BOOL
+httpRequest.cacheLookup,BOOL
+httpRequest.cacheValidatedWithOriginServer,BOOL
+httpRequest.latency,FLOAT64
+httpRequest.protocol,STRING
+httpRequest.referer,STRING
+httpRequest.remoteIp,STRING
+httpRequest.requestMethod,STRING
+httpRequest.requestSize,INT64
+httpRequest.requestUrl,STRING
+httpRequest.responseSize,INT64
+httpRequest.serverIp,STRING
+httpRequest.status,INT64
+httpRequest.userAgent,STRING
+resource.labels.backend_service_name,STRING
+resource.labels.forwarding_rule_name,STRING
+resource.labels.project_id,STRING
+resource.labels.target_proxy_name,STRING
+resource.labels.url_map_name,STRING
+resource.labels.zone,STRING
+severity,STRING
+timestamp,TIMESTAMP
+## export_errors by minute (sink fix applied after the last row)
++---------------------+-------------------+----+
+|       minute        | schemaErrorDetail | n  |
++---------------------+-------------------+----+
+| 2026-12-01 04:19:00 | invalid_schema    | 17 |
+| 2026-12-01 04:18:00 | invalid_schema    | 17 |
+| 2026-12-01 04:15:00 | invalid_schema    | 17 |
+| 2026-12-01 04:12:00 | invalid_schema    | 17 |
++---------------------+-------------------+----+

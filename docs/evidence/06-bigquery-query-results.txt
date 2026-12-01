@@ -1,0 +1,120 @@
+﻿# BigQuery sample query results (captured 2026-12-01 05:08:57Z)
+
+## 01_error_rate_over_time.sql
++---------------------+-------+----------+--------+----------------+
+|       minute        |  app  | requests | errors | error_rate_pct |
++---------------------+-------+----------+--------+----------------+
+| 2026-12-01 05:03:00 | app-a |      175 |     14 |            8.0 |
+| 2026-12-01 05:03:00 | app-b |      214 |      7 |           3.27 |
+| 2026-12-01 05:02:00 | app-a |      458 |     30 |           6.55 |
+| 2026-12-01 05:02:00 | app-b |      623 |     28 |           4.49 |
+| 2026-12-01 05:01:00 | app-a |      438 |     41 |           9.36 |
+| 2026-12-01 05:01:00 | app-b |      603 |     27 |           4.48 |
+| 2026-12-01 05:00:00 | app-a |      479 |     44 |           9.19 |
+| 2026-12-01 05:00:00 | app-b |      636 |     26 |           4.09 |
+| 2026-12-01 04:59:00 | app-a |      312 |     25 |           8.01 |
+| 2026-12-01 04:59:00 | app-b |      402 |     13 |           3.23 |
+| 2026-12-01 04:54:00 | app-a |       42 |      2 |           4.76 |
+| 2026-12-01 04:54:00 | app-b |       40 |      0 |            0.0 |
+| 2026-12-01 04:37:00 | app-a |        2 |      0 |            0.0 |
+| 2026-12-01 04:37:00 | app-b |        1 |      0 |            0.0 |
+| 2026-12-01 04:36:00 | app-a |        2 |      0 |            0.0 |
+| 2026-12-01 04:36:00 | app-b |        1 |      0 |            0.0 |
++---------------------+-------+----------+--------+----------------+
+
+## 02_errors_by_app_severity_status.sql
++-------+----------+-------------+---------+----------------+
+|  app  | severity | http_status | entries | avg_latency_ms |
++-------+----------+-------------+---------+----------------+
+| app-b | WARNING  |         404 |     158 |            1.5 |
+| app-a | ERROR    |         500 |     156 |            3.7 |
+| app-b | ERROR    |         500 |     101 |            2.3 |
+| app-a | WARNING  |         404 |       1 |            0.5 |
++-------+----------+-------------+---------+----------------+
+
+## 03a_latency_percentiles_app.sql
++-------+----------+--------+--------+--------+
+|  app  | requests | p50_ms | p95_ms | p99_ms |
++-------+----------+--------+--------+--------+
+| app-a |     1908 |    2.0 | 1243.7 | 1841.3 |
+| app-b |     2520 |    1.1 |  697.7 | 1724.3 |
++-------+----------+--------+--------+--------+
+
+## 03b_latency_percentiles_lb.sql
++---------------+----------+--------+--------+--------+
+|    backend    | requests | p50_ms | p95_ms | p99_ms |
++---------------+----------+--------+--------+--------+
+|               |        2 |  101.9 |  102.0 |  102.0 |
+| app-a-backend |     1904 |   28.5 | 1272.3 | 1882.6 |
+| app-b-backend |     2115 |   24.5 |  919.1 | 1765.4 |
++---------------+----------+--------+--------+--------+
+
+## 04a_top_slow_paths.sql
++-------+-----------+----------+--------+--------+--------+
+|  app  |   path    | requests | avg_ms | p95_ms | max_ms |
++-------+-----------+----------+--------+--------+--------+
+| app-a | /slow     |      225 | 1118.2 | 1910.9 | 2002.5 |
+| app-b | /slow     |      160 | 1159.3 | 1898.3 | 1999.2 |
+| app-a | /cpu      |      147 |  180.5 |  215.5 |  256.8 |
+| app-a | /call-b   |      405 |   49.5 |  123.6 |  435.4 |
+| app-a | /error    |      156 |    3.7 |    8.9 |   95.1 |
+| app-a | /         |      974 |    2.6 |    5.2 |  110.9 |
+| app-b | /error    |      101 |    2.3 |    3.7 |   23.8 |
+| app-b | /items/2  |      226 |    1.5 |    3.7 |    8.0 |
+| app-b | /items    |     1036 |    1.7 |    3.6 |   92.9 |
+| app-b | /items/99 |      158 |    1.5 |    3.4 |   10.2 |
++-------+-----------+----------+--------+--------+--------+
+
+## 04b_top_failing_requests.sql
++-------+--------+-----------+-------------+-------------+---------------------+---------------------+
+|  app  | method |   path    | http_status | occurrences |     first_seen      |      last_seen      |
++-------+--------+-----------+-------------+-------------+---------------------+---------------------+
+| app-b | GET    | /items/99 |         404 |         158 | 2026-12-01 04:54:12 | 2026-12-01 05:03:28 |
+| app-a | GET    | /error    |         500 |         156 | 2026-12-01 04:54:12 | 2026-12-01 05:03:24 |
+| app-b | GET    | /error    |         500 |         101 | 2026-12-01 04:59:21 | 2026-12-01 05:03:28 |
+| app-a | GET    | /nope     |         404 |           1 | 2026-12-01 04:54:12 | 2026-12-01 04:54:12 |
++-------+--------+-----------+-------------+-------------+---------------------+---------------------+
+
+## 05_pod_warning_events.sql
++---------------+-----------+----------------------------------------+--------+---------------------+---------------------+--------------------------------------------------------------------------------------------------------------------------+
+|    cluster    | namespace |                 reason                 | events |     first_seen      |      last_seen      |                                                      sample_message                                                      |
++---------------+-----------+----------------------------------------+--------+---------------------+---------------------+--------------------------------------------------------------------------------------------------------------------------+
+| gke-secondary | app-a     | EnterDegradedMode                      |      3 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Entering degraded mode for NEG app-a/app-a-app-a-neg-/80-8080-GCE_VM_IP_PORT-L7-includeDrainNodesL4Local=true due to syn |
+| gke-secondary | app-a     | SyncNetworkEndpointGroupFailed         |      3 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Failed to sync NEG "app-a-neg" (will retry): endpoint count from endpointPodMap cannot be zero: Detect endpoint count go |
+| gke-secondary | app-b     | EnterDegradedMode                      |      3 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Entering degraded mode for NEG app-b/app-b-app-b-neg-/80-8080-GCE_VM_IP_PORT-L7-includeDrainNodesL4Local=true due to syn |
+| gke-secondary | app-b     | SyncNetworkEndpointGroupFailed         |      3 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Failed to sync NEG "app-b-neg" (will retry): endpoint count from endpointPodMap cannot be zero: Detect endpoint count go |
+| gke-secondary | default   | FailedToCreateEndpoint                 |      3 | 2026-12-01 04:35:32 | 2026-12-01 04:35:32 | Failed to create endpoint for service app-a/app-a: endpoints "app-a" already exists                                      |
+| gke-secondary | app-a     | Unhealthy                              |      3 | 2026-12-01 04:35:49 | 2026-12-01 04:59:50 | Readiness probe failed: Get "http://10.21.0.18:8080/readyz": dial tcp 10.21.0.18:8080: connect: connection refused       |
+| gke-secondary | app-b     | Unhealthy                              |      2 | 2026-12-01 04:35:48 | 2026-12-01 04:35:49 | Readiness probe failed: Get "http://10.21.0.13:8080/readyz": dial tcp 10.21.0.13:8080: connect: connection refused       |
+| gke-primary   | app-a     | SyncNetworkEndpointGroupFailed         |      2 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Failed to sync NEG "app-a-neg" (will retry): endpoint count from endpointPodMap cannot be zero: Detect endpoint count go |
+| gke-primary   | app-a     | FailedGetResourceMetric                |      2 | 2026-12-01 04:36:14 | 2026-12-01 04:36:24 | No recommendation                                                                                                        |
+| gke-primary   | app-b     | SyncNetworkEndpointGroupFailed         |      2 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Failed to sync NEG "app-b-neg" (will retry): endpoint count from endpointPodMap cannot be zero: Detect endpoint count go |
+| gke-primary   | app-a     | EnterDegradedMode                      |      2 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Entering degraded mode for NEG app-a/app-a-app-a-neg-/80-8080-GCE_VM_IP_PORT-L7-includeDrainNodesL4Local=true due to syn |
+| gke-primary   | app-b     | FailedGetResourceMetric                |      2 | 2026-12-01 04:36:14 | 2026-12-01 04:36:24 | No recommendation                                                                                                        |
+| gke-primary   | app-b     | EnterDegradedMode                      |      2 | 2026-12-01 04:35:39 | 2026-12-01 04:35:39 | Entering degraded mode for NEG app-b/app-b-app-b-neg-/80-8080-GCE_VM_IP_PORT-L7-includeDrainNodesL4Local=true due to syn |
+| gke-primary   | app-a     | Unhealthy                              |      2 | 2026-12-01 04:35:46 | 2026-12-01 04:35:46 | Readiness probe failed: Get "http://10.20.0.13:8080/readyz": dial tcp 10.20.0.13:8080: connect: connection refused       |
+| gke-secondary | default   | NodeRegistrationCheckerDidNotRunChecks |      1 | 2026-12-01 04:25:19 | 2026-12-01 04:25:19 | Tue Dec  1 04:25:19 UTC 2026 - **     Node ready and registered. **                                                      |
++---------------+-----------+----------------------------------------+--------+---------------------+---------------------+--------------------------------------------------------------------------------------------------------------------------+
+
+## 06_per_cluster_comparison.sql
++---------------+-------+----------+--------+----------------+--------+--------------+
+|    cluster    |  app  | requests | errors | error_rate_pct | p95_ms | pods_serving |
++---------------+-------+----------+--------+----------------+--------+--------------+
+| gke-primary   | app-a |     1011 |     72 |           7.12 | 1347.2 |            2 |
+| gke-primary   | app-b |     1348 |     54 |           4.01 |  741.7 |            2 |
+| gke-secondary | app-a |      897 |     84 |           9.36 | 1116.6 |            3 |
+| gke-secondary | app-b |     1172 |     47 |           4.01 |  611.8 |            2 |
++---------------+-------+----------+--------+----------------+--------+--------------+
+
+## 07_lb_status_by_backend.sql
++---------------+--------------+----------+----------------+
+|    backend    | status_class | requests | pct_of_backend |
++---------------+--------------+----------+----------------+
+|               | 4xx          |        2 |          100.0 |
+| app-a-backend | 2xx          |     1747 |          91.75 |
+| app-a-backend | 4xx          |        1 |           0.05 |
+| app-a-backend | 5xx          |      156 |           8.19 |
+| app-b-backend | 2xx          |     1856 |          87.75 |
+| app-b-backend | 4xx          |      158 |           7.47 |
+| app-b-backend | 5xx          |      101 |           4.78 |
++---------------+--------------+----------+----------------+

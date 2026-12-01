@@ -1,0 +1,191 @@
+﻿{
+  "uid": "sre-platform",
+  "title": "SRE Assessment - Platform Overview",
+  "tags": ["sre-assessment", "gke", "bigquery"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-3h", "to": "now" },
+  "description": "Application errors and latency from BigQuery log exports, plus pod restarts and resource usage from Cloud Monitoring.",
+  "templating": {
+    "list": [
+      {
+        "name": "cluster",
+        "label": "Cluster",
+        "type": "custom",
+        "query": "All,gke-primary,gke-secondary",
+        "current": { "selected": true, "text": "All", "value": "All" },
+        "options": [
+          { "selected": true, "text": "All", "value": "All" },
+          { "selected": false, "text": "gke-primary", "value": "gke-primary" },
+          { "selected": false, "text": "gke-secondary", "value": "gke-secondary" }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Application error rate (% of requests returning 5xx)",
+      "description": "BigQuery app_logs.stdout. Error rate = 5xx requests divided by all requests per minute.",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 9 },
+      "datasource": { "type": "grafana-bigquery-datasource", "uid": "${bq_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-bigquery-datasource", "uid": "${bq_uid}" },
+          "editorMode": "code",
+          "format": 0,
+          "location": "${bq_location}",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, jsonPayload.app AS app, ROUND(SAFE_DIVIDE(COUNTIF(jsonPayload.status >= 500), COUNT(*)) * 100, 2) AS error_rate_pct FROM `${project_id}.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.path IS NOT NULL AND ('$cluster' = 'All' OR jsonPayload.cluster = '$cluster') GROUP BY time, app ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Request latency percentiles (p50 / p95 / p99)",
+      "description": "BigQuery app_logs.stdout, latency measured inside the apps.",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 9 },
+      "datasource": { "type": "grafana-bigquery-datasource", "uid": "${bq_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "min": 0, "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 5 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-bigquery-datasource", "uid": "${bq_uid}" },
+          "editorMode": "code",
+          "format": 0,
+          "location": "${bq_location}",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(50)], 1) AS p50, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(95)], 1) AS p95, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(99)], 1) AS p99 FROM `${project_id}.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.latency_ms IS NOT NULL AND ('$cluster' = 'All' OR jsonPayload.cluster = '$cluster') GROUP BY time ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Pod restart counts by namespace",
+      "description": "Cloud Monitoring kubernetes.io/container/restart_count, summed per namespace. A flat zero line means no restarts.",
+      "gridPos": { "x": 0, "y": 9, "w": 12, "h": 9 },
+      "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "min": 0, "decimals": 0, "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+          "queryType": "timeSeriesList",
+          "aliasBy": "{{resource.label.namespace_name}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": ["metric.type", "=", "kubernetes.io/container/restart_count"],
+            "crossSeriesReducer": "REDUCE_SUM",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": ["resource.label.namespace_name"],
+            "view": "FULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Requests per minute by cluster",
+      "description": "BigQuery app_logs.stdout. Shows how traffic is spread across the two clusters.",
+      "gridPos": { "x": 12, "y": 9, "w": 12, "h": 9 },
+      "datasource": { "type": "grafana-bigquery-datasource", "uid": "${bq_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "reqpm", "min": 0, "custom": { "drawStyle": "bars", "fillOpacity": 60, "stacking": { "mode": "normal" } } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-bigquery-datasource", "uid": "${bq_uid}" },
+          "editorMode": "code",
+          "format": 0,
+          "location": "${bq_location}",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, jsonPayload.cluster AS cluster, COUNT(*) AS requests FROM `${project_id}.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.path IS NOT NULL AND ('$cluster' = 'All' OR jsonPayload.cluster = '$cluster') GROUP BY time, cluster ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "CPU usage by namespace (cores)",
+      "description": "Cloud Monitoring kubernetes.io/container/cpu/core_usage_time, as a rate, summed per namespace.",
+      "gridPos": { "x": 0, "y": 18, "w": 12, "h": 9 },
+      "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "min": 0, "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+          "queryType": "timeSeriesList",
+          "aliasBy": "{{resource.label.namespace_name}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": ["metric.type", "=", "kubernetes.io/container/cpu/core_usage_time"],
+            "crossSeriesReducer": "REDUCE_SUM",
+            "perSeriesAligner": "ALIGN_RATE",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": ["resource.label.namespace_name"],
+            "view": "FULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Memory usage by namespace",
+      "description": "Cloud Monitoring kubernetes.io/container/memory/used_bytes, summed per namespace.",
+      "gridPos": { "x": 12, "y": 18, "w": 12, "h": 9 },
+      "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "bytes", "min": 0, "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+          "queryType": "timeSeriesList",
+          "aliasBy": "{{resource.label.namespace_name}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": ["metric.type", "=", "kubernetes.io/container/memory/used_bytes"],
+            "crossSeriesReducer": "REDUCE_SUM",
+            "perSeriesAligner": "ALIGN_MEAN",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": ["resource.label.namespace_name"],
+            "view": "FULL"
+          }
+        }
+      ]
+    }
+  ]
+}

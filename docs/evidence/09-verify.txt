@@ -1,0 +1,29 @@
+﻿# verify.ps1 output (captured 2026-12-01 05:42:50Z)
+PASS  gke-primary: node Ready  (1 node(s))
+PASS  gke-primary: app-a has >=2 ready replicas  (2 ready)
+PASS  gke-primary: app-b has >=2 ready replicas  (2 ready)
+PASS  gke-primary: HPAs present  (2 HPAs)
+PASS  gke-secondary: node Ready  (1 node(s))
+PASS  gke-secondary: app-a has >=2 ready replicas  (2 ready)
+PASS  gke-secondary: app-b has >=2 ready replicas  (2 ready)
+PASS  gke-secondary: HPAs present  (2 HPAs)
+PASS  load balancer IP exists  (136.82.131.17)
+PASS  GET http://136.82.131.17/ returns 200  (HTTP 200)
+PASS  GET http://136.82.131.17/a/ returns 200  (HTTP 200)
+PASS  GET http://136.82.131.17/b/ returns 200  (HTTP 200)
+PASS  GET http://136.82.131.17/a/call-b returns 200  (HTTP 200)
+PASS  both clusters are healthy LB backends  (app-a-backend has healthy endpoints in 2 NEGs)
+PASS  BigQuery app_logs has rows  (23513 rows)
+PASS  BigQuery lb_logs has rows  (20214 rows)
+PASS  both clusters appear in app logs  (2 clusters)
+PASS  three log sinks exist  (3 sinks)
+
+Grafana panel queries:
+Application error rate (% of requests returning 5xx)         series=1   points=36    OK
+Request latency percentiles (p50 / p95 / p99)                series=1   points=36    OK
+Pod restart counts by namespace                              series=5   points=336   OK
+Requests per minute by cluster                               series=1   points=36    OK
+CPU usage by namespace (cores)                               series=5   points=345   OK
+Memory usage by namespace                                    series=5   points=337   OK
+
+All checks passed.

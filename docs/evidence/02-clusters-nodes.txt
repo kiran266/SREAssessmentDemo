@@ -1,0 +1,21 @@
+﻿# kubectl --context primary get nodes -o wide
+NAME                                    STATUS   ROLES    AGE   VERSION               INTERNAL-IP   EXTERNAL-IP    OS-IMAGE                             KERNEL-VERSION      CONTAINER-RUNTIME
+gke-gke-primary-general-0ebb4136-zl88   Ready    <none>   48s   v1.36.4-gke.2377000   10.10.0.4     34.41.232.21   Container-Optimized OS from Google   6.12.110+ (amd64)   containerd://2.2.7
+# kubectl --context secondary get nodes -o wide
+NAME                                      STATUS   ROLES    AGE   VERSION               INTERNAL-IP   EXTERNAL-IP    OS-IMAGE                             KERNEL-VERSION      CONTAINER-RUNTIME
+gke-gke-secondary-general-f55c7921-0711   Ready    <none>   72s   v1.36.4-gke.2377000   10.11.0.4     34.148.28.23   Container-Optimized OS from Google   6.12.110+ (amd64)   containerd://2.2.7
+# terraform output (02-clusters)
+clusters = {
+  "primary" = {
+    "endpoint" = "34.10.23.98"
+    "get_credentials_command" = "gcloud container clusters get-credentials gke-primary --location us-central1-a --project sre-assessment-516401-d6"
+    "location" = "us-central1-a"
+    "name" = "gke-primary"
+  }
+  "secondary" = {
+    "endpoint" = "34.73.69.51"
+    "get_credentials_command" = "gcloud container clusters get-credentials gke-secondary --location us-east1-b --project sre-assessment-516401-d6"
+    "location" = "us-east1-b"
+    "name" = "gke-secondary"
+  }
+}

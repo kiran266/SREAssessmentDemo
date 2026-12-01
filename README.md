@@ -1,0 +1,160 @@
+# SRE Assessment: two GKE clusters, two web apps, full observability
+
+A new GCP project with two GKE clusters in different regions, two stateless web applications (2+ replicas each, with
+autoscaling) in both, one global load balancer for nearest-cluster routing and failover, and logs and metrics
+exported to BigQuery, Cloud Monitoring and a Grafana Cloud dashboard. Everything is built with Terraform.
+
+The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProblemStatement.md).
+
+## The four graded items
+
+| Graded item | Result | Where to look |
+|---|---|---|
+| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `http://136.82.131.17` (only while the environment is running). Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
+| Screenshot or export of Grafana dashboard | **Done.** 6 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
+| Sample BigQuery queries demonstrating log analysis | **Done.** 9 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 16 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+
+![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
+
+## Review without deploying
+
+You do not need to deploy anything to review the results. Everything below was captured from the running environment.
+
+| What | File |
+|---|---|
+| Architecture diagram, traffic flow, design decisions | [docs/architecture.md](docs/architecture.md) |
+| Cluster nodes, workloads, load balancer evidence | [docs/evidence/](docs/evidence) |
+| BigQuery schema, queries and results | [docs/bigquery.md](docs/bigquery.md) |
+| Grafana dashboard | [docs/grafana.md](docs/grafana.md) |
+| Failover test and HA/DR, security | [docs/security-ha-dr.md](docs/security-ha-dr.md) |
+| Issues encountered and the featured incident | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Cost and teardown | [docs/cost-and-teardown.md](docs/cost-and-teardown.md) |
+
+## Run it yourself
+
+Full steps are in [docs/setup-guide.md](docs/setup-guide.md). In short:
+
+```powershell
+cd terraform; Copy-Item terraform.tfvars.example terraform.tfvars   # set project_id and your IP
+cd ..
+.\scripts\apply-all.ps1 -ProjectId <PROJECT_ID>        # layers 00-04, asks before each apply
+# then the Grafana layer: see docs/grafana.md
+.\scripts\verify.ps1 -ProjectId <PROJECT_ID> -GrafanaUrl https://<stack>.grafana.net
+.\scripts\teardown.ps1 -ProjectId <PROJECT_ID>         # when finished
+```
+
+The environment costs about $5-6 per day while running (estimate; see the cost document).
+
+## Repository layout
+
+```
+terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, modules/
+apps/        app-a and app-b (FastAPI, Dockerfiles)
+observability/  bigquery/*.sql, grafana/dashboard.json(.tmpl), load-test/
+scripts/     build-push, apply-all, verify, run-queries, test-dashboard, failover-test, teardown
+docs/        architecture, setup-guide, bigquery, grafana, security-ha-dr, troubleshooting, cost-and-teardown, evidence/
+```
+
+## Status against the problem statement
+
+Legend: **Verified** = built and checked in the running environment. **Built, not verified** = in code but not
+exercised. **Documented only** = described, not built. **Not done** = left out.
+
+### 1. Project structure and governance
+
+| Item | Status | Notes |
+|---|---|---|
+| New GCP project | Verified | `sre-assessment-516401-d6`, under an organization |
+| Resource hierarchy (Folder, Project) | Documented only | The project sits under the organization; no folder was created |
+| IAM roles for Dev, Ops, SRE, CI/CD | Built, not verified | Roles are defined in code, but the member lists are empty so no bindings exist. The `cicd-deployer` service account exists. |
+| VPC with segregated subnets | Verified | `sre-vpc`: two GKE subnets and an `ops-subnet`, with pod and service ranges |
+| Central logging sinks | Verified | Three sinks to BigQuery |
+| Central Monitoring sink / alert policies | **Not done** | No alert policies were created |
+| Shared VPC | Documented only | Needs an organization-level network project |
+| Private Service Access | Not done | No private Google services are used |
+| Cloud NAT | Built, not deployed | `enable_nat` switch, off (nodes are public) |
+| Firewall rules | Verified | Health checks, internal traffic and IAP-only SSH |
+
+### 2. GKE clusters
+
+| Item | Status | Notes |
+|---|---|---|
+| Two clusters in two regions | Verified | `gke-primary` (`us-central1-a`) and `gke-secondary` (`us-east1-b`), Standard zonal |
+| General-purpose node pool | Verified | 1 `e2-medium` node each, autoscaling 1-2 |
+| Separate system node pool | Not done | One pool only |
+| VPC-native, dedicated subnet per cluster | Verified | Alias IP secondary ranges |
+| Cloud DNS, internal load balancers | Not done | No domain; no east-west load balancer needed |
+
+### 3. Application deployment
+
+| Item | Status | Notes |
+|---|---|---|
+| Two stateless apps, multiple pods, both clusters | Verified | 2 replicas of each app in each cluster |
+| ConfigMaps | Verified | |
+| Secrets via Secret Manager | **Not done** | The apps have no secrets; the API is enabled |
+| HPA | Verified | Observed scaling 2 to 3 pods and back under load |
+| App B uses Pub/Sub, Cloud SQL or Memorystore | Not done | App B is stateless without a backend |
+| Multi-cluster Ingress / Services | Documented only | A Terraform-built global LB with a NEG from each cluster is used instead; see [architecture.md](docs/architecture.md) |
+| Service mesh (mTLS, canaries) | Not done | Optional in the brief |
+
+### 4. Customer traffic flow
+
+| Item | Status | Notes |
+|---|---|---|
+| Cloud DNS, domain | Not done | HTTP on the load balancer's IP |
+| Global load balancer, URI routing, nearest-cluster | Verified | |
+| SSL termination at the edge | Not done | HTTP only |
+| Cloud Armor | Not done | |
+| Health-check failover | Verified | Failover test: 13 s |
+
+### 5. Observability
+
+| Item | Status | Notes |
+|---|---|---|
+| Container, load balancer logs in Cloud Logging | Verified | |
+| GKE control-plane and node logs exported | Verified | `gke_system_logs` |
+| Export to BigQuery (app and GKE logs) | Verified | |
+| Cloud Monitoring metrics (CPU, memory, restarts) | Verified | Used by three dashboard panels |
+| Grafana dashboard with at least 4 panels | Verified | 6 panels |
+| Cloud Trace | Not done | The API is enabled and IAM granted, but the apps are not instrumented |
+| Cloud Profiler | Not done | Same |
+| Error Reporting | Verified | Groups the apps' tracebacks automatically, with no code changes |
+| Prometheus, uptime checks, service mesh telemetry | Not done | Managed Prometheus is on at the cluster level, but nothing uses it |
+
+### 6. High availability and disaster recovery
+
+| Item | Status | Notes |
+|---|---|---|
+| Cross-region redundancy, automatic failover | Verified | [security-ha-dr.md](docs/security-ha-dr.md) |
+| State handling, backups | Documented | The apps are stateless; Terraform state is versioned |
+
+### 7. Security
+
+| Item | Status | Notes |
+|---|---|---|
+| Workload Identity | Built, not verified | Configured; the apps never call Google APIs |
+| Secret Manager | Not done | |
+| Private GKE clusters | Not done | |
+| Cloud Armor, Binary Authorization | Not done | |
+| Least-privilege node identity, hardened containers, restricted API access | Verified | |
+
+### 8. Deliverables
+
+| Item | Status |
+|---|---|
+| Terraform for the whole setup | Verified layer by layer; **not re-run from a clean project** |
+| Architecture diagram | Done |
+| Step-by-step setup instructions | Done (see the note in the guide) |
+| BigQuery schema and sample queries | Done |
+| Design decisions and rationale | Done |
+
+## Known limitations
+
+- The endpoint is **HTTP only** and has no WAF.
+- Nodes are public, with the Kubernetes API limited to one IP.
+- The clusters are zonal with one node each, so a zone failure takes that cluster down.
+- The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.
+- `apply-all.ps1` and `teardown.ps1` have not been run end to end.
+- Nothing is committed to git yet.
+- Cost figures are estimates and were not compared against the billing console.

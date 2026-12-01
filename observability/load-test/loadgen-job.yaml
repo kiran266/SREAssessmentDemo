@@ -1,0 +1,41 @@
+# Runs the traffic generator inside a cluster so requests reach the load balancer from
+# that cluster's region (the global LB prefers the closest healthy backend).
+# Usage:
+#   kubectl --context secondary create namespace loadgen
+#   kubectl --context secondary -n loadgen create configmap loadgen --from-file=loadgen.py
+#   kubectl --context secondary apply -f observability/load-test/loadgen-job.yaml
+# Replace LB_IP below with the load balancer IP first.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loadgen
+  namespace: loadgen
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: loadgen
+          image: python:3.12-slim
+          command: ["python", "/scripts/loadgen.py"]
+          args: ["--base-url", "http://LB_IP", "--duration", "240", "--workers", "3"]
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts }
+      volumes:
+        - name: scripts
+          configMap:
+            name: loadgen

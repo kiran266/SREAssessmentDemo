@@ -1,0 +1,38 @@
+﻿05:31:35  BASELINE: 10 probes
+05:31:41  baseline: gke-primary, 200=10
+05:31:41  FAILURE: scaling app-a and app-b to 0 in primary
+05:31:55  first response from gke-secondary after 13s
+05:32:18  all probes served by gke-secondary (errors during failover window: 0)
+05:32:18  RESTORE: scaling back to 2 replicas in primary
+05:32:49  pods ready after 31s
+05:33:05  first response from gke-primary after 15s (measured from restore)
+05:33:05  FINAL: 10 probes
+05:33:11  final: gke-primary, 200=7; gke-secondary, 200=3
+
+SUMMARY
+  time to first response from surviving cluster (RTO): 13s
+  failed probes during the failover window: 0
+  time for restored cluster to serve traffic again:  15s after scale-up (pods ready in 31s)
+
+CORRECTION (added after the run)
+The 'errors during failover window: 0' line above is wrong for the failure phase: the script version used for this run
+only counted failed probes AFTER the first response from the surviving cluster, so it missed failures in the first
+13 seconds. The script has since been fixed to count from the moment the cluster is taken offline. The real impact
+below comes from the load balancer's own request logs (lb_logs.requests), which cover all traffic, including two
+load generators and the probes. The failure started at 05:31:41 UTC.
+
+LB status codes per minute (503 = no healthy backend yet; the other 5xx are the deliberate /error requests):
++---------------------+--------+------+------+-------+
+|       minute        | ok_2xx | s503 | s502 | total |
++---------------------+--------+------+------+-------+
+| 2026-12-01 05:29:00 |    552 |    0 |    0 |   621 |
+| 2026-12-01 05:30:00 |    532 |    0 |    0 |   597 |
+| 2026-12-01 05:31:00 |    502 |   13 |    0 |   573 |
+| 2026-12-01 05:32:00 |    508 |    0 |    0 |   582 |
+| 2026-12-01 05:33:00 |    564 |    0 |    0 |   624 |
+| 2026-12-01 05:34:00 |    419 |    0 |    0 |   473 |
++---------------------+--------+------+------+-------+
+
+Conclusion: about 13 of roughly 570 requests (2%) in the failure minute returned 503, and none in the minutes before or
+after. Traffic moved to gke-secondary within about 13 seconds of taking gke-primary offline, and gke-primary served traffic
+again about 15 seconds after its pods were restored (pods ready after 31 seconds).

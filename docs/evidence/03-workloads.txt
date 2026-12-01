@@ -1,0 +1,86 @@
+﻿# kubectl get deploy,pods,svc,hpa,pdb -A (app namespaces), both clusters
+## context: primary
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                                              SELECTOR
+deployment.apps/app-a   2/2     2            2           110s   app          us-central1-docker.pkg.dev/sre-assessment-516401-d6/apps/app-a:v1   app=app-a
+
+NAME                         READY   STATUS    RESTARTS   AGE    IP           NODE                                    NOMINATED NODE   READINESS GATES
+pod/app-a-7449b6889d-ncpw8   1/1     Running   0          110s   10.20.0.13   gke-gke-primary-general-0ebb4136-zl88   <none>           1/1
+pod/app-a-7449b6889d-xv5mm   1/1     Running   0          110s   10.20.0.15   gke-gke-primary-general-0ebb4136-zl88   <none>           1/1
+
+NAME            TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)   AGE    SELECTOR
+service/app-a   ClusterIP   10.30.1.55   <none>        80/TCP    111s   app=app-a
+
+NAME                                        REFERENCE          TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/app-a   Deployment/app-a   cpu: 6%/70%   2         4         2          84s
+
+NAME                               MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/app-a   1               N/A               1                     111s
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                                              SELECTOR
+deployment.apps/app-b   2/2     2            2           110s   app          us-central1-docker.pkg.dev/sre-assessment-516401-d6/apps/app-b:v1   app=app-b
+
+NAME                         READY   STATUS    RESTARTS   AGE    IP           NODE                                    NOMINATED NODE   READINESS GATES
+pod/app-b-679f54b86b-6d4rk   1/1     Running   0          110s   10.20.0.16   gke-gke-primary-general-0ebb4136-zl88   <none>           1/1
+pod/app-b-679f54b86b-9mjm6   1/1     Running   0          110s   10.20.0.14   gke-gke-primary-general-0ebb4136-zl88   <none>           1/1
+
+NAME            TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE    SELECTOR
+service/app-b   ClusterIP   10.30.12.231   <none>        80/TCP    112s   app=app-b
+
+NAME                                        REFERENCE          TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/app-b   Deployment/app-b   cpu: 6%/70%   2         4         2          85s
+
+NAME                               MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/app-b   1               N/A               1                     112s
+## context: secondary
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                                              SELECTOR
+deployment.apps/app-a   2/2     2            2           112s   app          us-central1-docker.pkg.dev/sre-assessment-516401-d6/apps/app-a:v1   app=app-a
+
+NAME                         READY   STATUS    RESTARTS   AGE    IP           NODE                                      NOMINATED NODE   READINESS GATES
+pod/app-a-7449b6889d-dbdnl   1/1     Running   0          111s   10.21.0.14   gke-gke-secondary-general-f55c7921-0711   <none>           1/1
+pod/app-a-7449b6889d-fsft6   1/1     Running   0          111s   10.21.0.15   gke-gke-secondary-general-f55c7921-0711   <none>           1/1
+
+NAME            TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)   AGE    SELECTOR
+service/app-a   ClusterIP   10.31.7.96   <none>        80/TCP    112s   app=app-a
+
+NAME                                        REFERENCE          TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/app-a   Deployment/app-a   cpu: 6%/70%   2         4         2          85s
+
+NAME                               MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/app-a   1               N/A               1                     112s
+NAME                    READY   UP-TO-DATE   AVAILABLE   AGE    CONTAINERS   IMAGES                                                              SELECTOR
+deployment.apps/app-b   2/2     2            2           112s   app          us-central1-docker.pkg.dev/sre-assessment-516401-d6/apps/app-b:v1   app=app-b
+
+NAME                         READY   STATUS    RESTARTS   AGE    IP           NODE                                      NOMINATED NODE   READINESS GATES
+pod/app-b-679f54b86b-82l7m   1/1     Running   0          111s   10.21.0.13   gke-gke-secondary-general-f55c7921-0711   <none>           1/1
+pod/app-b-679f54b86b-l7hn9   1/1     Running   0          111s   10.21.0.16   gke-gke-secondary-general-f55c7921-0711   <none>           1/1
+
+NAME            TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE    SELECTOR
+service/app-b   ClusterIP   10.31.10.222   <none>        80/TCP    113s   app=app-b
+
+NAME                                        REFERENCE          TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/app-b   Deployment/app-b   cpu: 6%/70%   2         4         2          86s
+
+NAME                               MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/app-b   1               N/A               1                     113s
+## network endpoint groups
+
+NAME: app-a-neg
+LOCATION: us-central1-a
+ENDPOINT_TYPE: GCE_VM_IP_PORT
+SIZE: 2
+
+NAME: app-b-neg
+LOCATION: us-central1-a
+ENDPOINT_TYPE: GCE_VM_IP_PORT
+SIZE: 2
+
+NAME: app-a-neg
+LOCATION: us-east1-b
+ENDPOINT_TYPE: GCE_VM_IP_PORT
+SIZE: 2
+
+NAME: app-b-neg
+LOCATION: us-east1-b
+ENDPOINT_TYPE: GCE_VM_IP_PORT
+SIZE: 2
+
+
