@@ -129,3 +129,21 @@
 |                1010.0 | DENY            | owasp-crs-v030301-id941100-xss  | ACCEPT           |        2 |                       0 |
 +-----------------------+-----------------+---------------------------------+------------------+----------+-------------------------+
 (Includes my earlier test batches. The 86 are the burst above the 600-per-minute limit; every row is ACCEPT when enforced because the rules are in preview.)
+
+## 08_cloud_armor_decisions.sql after enforcement (query rewritten to read the enforced fields; 2026-12-01)
++------------------------+------------------+---------------------------------+-----------------+-------------+----------+
+| enforced_rule_priority | enforced_outcome |        matched_waf_rules        | preview_outcome | http_status | requests |
++------------------------+------------------+---------------------------------+-----------------+-------------+----------+
+|          2.147483647E9 | ACCEPT           |                                 | ACCEPT          |         200 |     1967 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         200 |     1032 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         404 |      117 |
+|          2.147483647E9 | ACCEPT           |                                 | ACCEPT          |         500 |      111 |
+|          2.147483647E9 | ACCEPT           |                                 | DENY            |         200 |      101 |
+|                 1020.0 | DENY             |                                 | NULL            |         429 |       90 |
+|          2.147483647E9 | ACCEPT           |                                 | ACCEPT          |         404 |       74 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         500 |       25 |
+|                 1000.0 | DENY             | owasp-crs-v030301-id942100-sqli | NULL            |         403 |        4 |
+|                 1010.0 | DENY             | owasp-crs-v030301-id941100-xss  | NULL            |         403 |        3 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         405 |        2 |
++------------------------+------------------+---------------------------------+-----------------+-------------+----------+
+(Enforced: 4 SQL injection blocks, 3 XSS blocks and 90 rate-limit blocks. The earlier preview-era rows are still inside the 24-hour window.)

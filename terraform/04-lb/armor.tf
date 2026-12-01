@@ -1,6 +1,6 @@
 # Cloud Armor WAF policy for both backend services (see docs/decisions.md, D11).
 # A separate file on purpose: enable_armor = false removes the policy and detaches it from the backends.
-# Rules start in preview (evaluated and logged, not enforced); armor_enforce = true switches the two WAF rules on.
+# Rules start in preview (evaluated and logged, not enforced); armor_enforce = true switches all three rules on (the live setting).
 
 locals {
   armor_enabled = var.enable_armor
@@ -38,12 +38,13 @@ resource "google_compute_security_policy" "app" {
     }
   }
 
-  # Always preview: the project's own load generator exceeds any sensible per-IP limit (about 1,000 requests a minute).
+  # Follows armor_enforce like the WAF rules. Per-IP limit: any single client (including this project's own load
+  # generator) sustaining more than 600 requests a minute gets 429s for the excess requests.
   rule {
     priority    = 1020
     action      = "throttle"
-    preview     = true
-    description = "Rate limit: 600 requests per minute per client IP (preview only)"
+    preview     = !var.armor_enforce
+    description = "Rate limit: 600 requests per minute per client IP"
 
     match {
       versioned_expr = "SRC_IPS_V1"

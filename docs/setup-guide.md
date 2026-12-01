@@ -125,6 +125,7 @@ BigQuery and the dashboard are empty until requests are made, and logs take a fe
 
 ```powershell
 python observability\load-test\loadgen.py --base-url http://<lb_ip> --duration 240 --workers 4
+# 4 workers send about 500 requests a minute. Cloud Armor limits one IP to 600 a minute (429s above that), so do not add workers.
 ```
 
 To send traffic from inside a cluster (the load balancer then picks that cluster), see the header of

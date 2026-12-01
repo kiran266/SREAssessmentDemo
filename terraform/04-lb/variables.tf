@@ -126,7 +126,7 @@ variable "enable_armor" {
 }
 
 variable "armor_enforce" {
-  description = "false = the SQL injection and XSS rules only log what they would block (preview); true = they block."
+  description = "false = the SQL injection, XSS and rate-limit rules only log what they would block (preview); true = they block."
   type        = bool
-  default     = false
+  default     = true
 }

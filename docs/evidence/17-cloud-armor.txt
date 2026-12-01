@@ -1,4 +1,4 @@
-Cloud Armor WAF policy in PREVIEW mode (terraform/04-lb/armor.tf), applied 2026-12-01
+Cloud Armor WAF policy (terraform/04-lb/armor.tf), applied 2026-12-01: first in PREVIEW, then ENFORCED (see the last section)
 
 Terraform: 1 added, 2 changed, 0 destroyed. The policy sre-armor-policy was attached to app-a-backend and app-b-backend
 (the changed attribute is security_policy only). No other resource was touched.
@@ -37,3 +37,48 @@ benefit starts only when armor_enforce is switched on, which needs its own plan 
 Regression: terraform plan in 04-lb exit code 0 after the default was set to true; scripts/verify.ps1 -Domain
 sreassessment-demo.com -> all 24 checks PASS.
 Cost: about 0.35 USD a day while the load balancer exists (estimate from Google's price list; not checked against billing).
+
+=== ENFORCEMENT: all three rules switched from preview to enforced (applied 13:36, 0 added, 1 changed, 0 destroyed) ===
+
+Before enforcing: dry run in preview with the realistic load generator (1,503 requests in 180 s over the app's real paths,
+about 500 requests a minute): 0 flags from the SQL injection rule, 0 from XSS, 0 from the rate rule.
+Propagation: attack requests returned 200 until 13:37:43 and 403 from 13:38:03 (about 2 minutes after the apply).
+
+WAF rules (tag armorenf133813):
+  normal /a/, /b/, /a/call-b           200   enforced: 1020 ACCEPT
+  /a/error (intentional app error)     500   unchanged
+  /b/items/99 (intentional 404)        404   unchanged
+  2 SQL injection payloads             403   enforced: prio 1000 DENY owasp-crs-v030301-id942100-sqli, statusDetails denied_by_security_policy
+  2 XSS payloads                       403   enforced: prio 1010 DENY owasp-crs-v030301-id941100-xss,  statusDetails denied_by_security_policy
+  attack over plain HTTP by raw IP     403   (the policy is on the backend services, so every entry point is covered)
+  blocked response body: "403 Forbidden"
+
+Rate limit (600 requests/minute per IP, tag armorrate133823):
+  burst of 700 requests from one IP in 4.9 s:   611 served (200), 89 denied (429)
+  right after the burst, inside the window:      200, 429, 200
+  after waiting 70 s:                            200, 200, 200  (recovers on its own, no ban)
+  realistic load generator, 3 workers, 60 s:     397 requests, about 400 a minute, no 429s
+
+Blocked requests never reached the apps: in the 16-second burst window the load balancer logged 703 requests (613 served,
+90 denied with 429) and app-a's own request log had exactly 613 lines for the same window.
+
+Regression: terraform plan in 04-lb exit code 0 after the default was set to true; scripts/verify.ps1 -Domain
+sreassessment-demo.com -> all 24 checks PASS.
+
+Query 08 was rewritten to read the ENFORCED fields (it originally read only the preview fields, which would have stopped
+showing new blocks). Result right after enforcement (24 hour window; the preview-era rows are still in it):
++------------------------+------------------+---------------------------------+-----------------+-------------+----------+
+| enforced_rule_priority | enforced_outcome |        matched_waf_rules        | preview_outcome | http_status | requests |
++------------------------+------------------+---------------------------------+-----------------+-------------+----------+
+|          2.147483647E9 | ACCEPT           |                                 | ACCEPT          |         200 |     1967 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         200 |     1032 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         404 |      117 |
+|          2.147483647E9 | ACCEPT           |                                 | ACCEPT          |         500 |      111 |
+|          2.147483647E9 | ACCEPT           |                                 | DENY            |         200 |      101 |
+|                 1020.0 | DENY             |                                 | NULL            |         429 |       90 |
+|          2.147483647E9 | ACCEPT           |                                 | ACCEPT          |         404 |       74 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         500 |       25 |
+|                 1000.0 | DENY             | owasp-crs-v030301-id942100-sqli | NULL            |         403 |        4 |
+|                 1010.0 | DENY             | owasp-crs-v030301-id941100-xss  | NULL            |         403 |        3 |
+|                 1020.0 | ACCEPT           |                                 | NULL            |         405 |        2 |
++------------------------+------------------+---------------------------------+-----------------+-------------+----------+
