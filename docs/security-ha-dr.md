@@ -76,7 +76,7 @@ automatically once its pods are healthy.
 | Cloud Armor (WAF) | **Not implemented** | Costs extra and was out of scope. |
 | Binary Authorization | **Not implemented** | |
 | Alerting | Implemented | Layer `06-alerts`: load balancer 5xx above 2% (5 min), container restarts above 3 in 10 min, log export errors; one email channel. See decision D3. |
-| TLS (HTTPS) | **Implemented** | Google-managed certificate for `sreassessment-demo.com` and `www.`, terminated at the global load balancer, minimum TLS 1.2, issuer Google Trust Services, 90-day certificate that renews itself. Traffic from the load balancer to the pods is plain HTTP inside Google's network. HTTP to HTTPS redirect for the domain names is phase 2 of decision D10. See [evidence 16](evidence/16-https.txt). |
+| TLS (HTTPS) | **Implemented** | Google-managed certificate for `sreassessment-demo.com` and `www.`, terminated at the global load balancer, minimum TLS 1.2, issuer Google Trust Services, 90-day certificate that renews itself. Traffic from the load balancer to the pods is plain HTTP inside Google's network. HTTP requests for the domain names are redirected (301) to HTTPS; the raw IP stays on HTTP because the certificate does not cover it (decision D10). See [evidence 16](evidence/16-https.txt). |
 | Deletion protection | Implemented for three resources | `prevent_destroy` on the DNS zone, the load balancer's static IP and the state bucket. See decisions D8 and D9. |
 | Network policies, Pod Security Admission | **Not implemented** | |
 

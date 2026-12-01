@@ -119,8 +119,9 @@ resource "google_compute_url_map" "app" {
 }
 
 resource "google_compute_target_http_proxy" "app" {
-  name    = "sre-http-proxy"
-  url_map = google_compute_url_map.app.id
+  name = "sre-http-proxy"
+  # With redirect_http_to_https the proxy uses the redirect map from https.tf; otherwise the original map.
+  url_map = local.redirect_enabled ? google_compute_url_map.http_redirect[0].id : google_compute_url_map.app.id
 }
 
 resource "google_compute_global_forwarding_rule" "http" {

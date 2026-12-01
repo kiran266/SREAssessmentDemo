@@ -52,3 +52,65 @@ resource "google_compute_global_forwarding_rule" "https" {
   ip_address            = google_compute_global_address.lb.id
   target                = google_compute_target_https_proxy.app[0].id
 }
+
+locals {
+  redirect_enabled = local.https_enabled && var.redirect_http_to_https
+}
+
+# Port-80 URL map used only when the redirect is on. The domain names get a 301 to HTTPS; every other host
+# (the raw IP, whose address the certificate does not cover) is routed exactly like sre-url-map. A redirect rule
+# in sre-url-map itself would also fire for HTTPS requests and loop, which is why this is a separate map.
+# The route rules below are a copy of the ones in main.tf; keep them in step.
+resource "google_compute_url_map" "http_redirect" {
+  count = local.redirect_enabled ? 1 : 0
+
+  name            = "sre-http-redirect-map"
+  default_service = google_compute_backend_service.app["app-a"].id
+
+  host_rule {
+    hosts        = local.https_domains
+    path_matcher = "redirect"
+  }
+
+  host_rule {
+    hosts        = ["*"]
+    path_matcher = "apps"
+  }
+
+  path_matcher {
+    name = "redirect"
+
+    default_url_redirect {
+      https_redirect         = true
+      redirect_response_code = "MOVED_PERMANENTLY_DEFAULT"
+      strip_query            = false
+    }
+  }
+
+  path_matcher {
+    name            = "apps"
+    default_service = google_compute_backend_service.app["app-a"].id
+
+    dynamic "route_rules" {
+      for_each = {
+        for pair in setproduct(local.apps, ["exact", "prefix"]) :
+        "${pair[0]}|${pair[1]}" => { app = pair[0], kind = pair[1] }
+      }
+      content {
+        priority = (index(local.apps, route_rules.value.app) * 2) + (route_rules.value.kind == "exact" ? 1 : 2)
+        service  = google_compute_backend_service.app[route_rules.value.app].id
+
+        match_rules {
+          full_path_match = route_rules.value.kind == "exact" ? local.path_prefix[route_rules.value.app] : null
+          prefix_match    = route_rules.value.kind == "prefix" ? "${local.path_prefix[route_rules.value.app]}/" : null
+        }
+
+        route_action {
+          url_rewrite {
+            path_prefix_rewrite = "/"
+          }
+        }
+      }
+    }
+  }
+}

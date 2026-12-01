@@ -31,4 +31,27 @@ TLS versions:
 Port 80 after the apply (unchanged):
   http://136.82.131.17/             200
   http://136.82.131.17/a/           200
-  http://www.sreassessment-demo.com/a/ 200   (the redirect is phase 2, not applied yet)
+  http://www.sreassessment-demo.com/a/ 200   (before phase 2; see below)
+
+=== Phase 2: HTTP to HTTPS redirect for the domain names (applied 12:40, 1 added, 1 changed, 0 destroyed) ===
+
+Terraform: new URL map sre-http-redirect-map; the HTTP proxy sre-http-proxy now points at it (one in-place change).
+sre-url-map (used by HTTPS), both forwarding rules and the certificate were not touched.
+Took effect about 3 minutes after the apply (polled every 30 s: 200 until 12:42:52, then 301).
+
+HTTP by domain name (301, path and query kept; Google writes the target with an explicit :443):
+  http://www.sreassessment-demo.com/a/?x=1&y=2  301 -> https://www.sreassessment-demo.com:443/a/?x=1&y=2
+  http://sreassessment-demo.com/                301 -> https://sreassessment-demo.com:443/
+  http://www.sreassessment-demo.com/b/          301 -> https://www.sreassessment-demo.com:443/b/
+  http://www.sreassessment-demo.com/a/call-b    301 -> https://www.sreassessment-demo.com:443/a/call-b
+  http://sreassessment-demo.com/healthz         301 -> https://sreassessment-demo.com:443/healthz
+Headers: HTTP/1.1 301 Moved Permanently, Location: https://www.sreassessment-demo.com:443/a/?x=1, Cache-Control: private
+
+Raw IP over HTTP (deliberately NOT redirected, the certificate does not cover the IP):
+  http://136.82.131.17/  /a/  /b/  /a/call-b   all 200
+
+HTTPS (unchanged): https://sreassessment-demo.com/, https://www.../a/, /b/, /a/call-b   all 200, certificate verified.
+End to end: curl -L http://www.sreassessment-demo.com/a/ -> 200, final URL https://www.sreassessment-demo.com:443/a/, 1 redirect.
+
+Drift check after setting the variable default to true: 04-lb plan exit code 0 (no changes).
+Regression: scripts/verify.ps1 -Domain sreassessment-demo.com -> all 24 checks PASS (HTTP by name now reports 301).

@@ -15,7 +15,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
-| D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Phase 1 applied, phase 2 pending |
+| D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Accepted (both phases applied) |
 
 ---
 
@@ -143,5 +143,6 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Two phases:** phase 1 adds HTTPS and leaves port 80 alone; phase 2 adds the redirect, gated by a variable, and only after HTTPS has been verified. Reason: a 301 is cached by browsers, so the redirect must never point at an HTTPS path that does not work yet.
 - **Phase 2 design, chosen because of a trap found in the code:** a blanket redirect would send `http://136.82.131.17/` to `https://136.82.131.17/`, where the certificate (issued for the domain names) does not match, breaking the IP URL and 5 existing checks. So port 80 gets its **own** URL map that redirects only the two domain hosts (301, path and query kept) and serves everything else (the IP) exactly as today. A redirect rule in the existing map would also fire for HTTPS and loop. The cost: the route rules exist in two maps.
 - **Phase 1 result:** 4 resources added, 0 changed. Certificate ACTIVE about 8 minutes after the apply, and HTTPS answered about 1.5 minutes after that. All six HTTPS URLs return 200 with a verified certificate (Google Trust Services, valid to 2027-03-01, TLS 1.3 negotiated); forced TLS 1.2 works; forced TLS 1.1 failed on the client (not independent proof of the server policy). Port 80 unchanged. `verify.ps1 -Domain` passes 24 of 24. Evidence: `16-https.txt`.
+- **Phase 2 result:** 1 added, 1 changed, 0 destroyed. The redirect took effect about 3 minutes after the apply (longer than expected). Domain names return 301 to HTTPS with path and query kept; Google writes the target with an explicit `:443`, which is harmless. The IP stays on HTTP with 200, HTTPS is unchanged, drift is clean after the variable default was set to true (without that, the next plain plan would have switched the redirect off), and `verify.ps1` passes 24 of 24. Rollback is `redirect_http_to_https = false`; browsers cache a 301, which is acceptable while HTTPS works.
 - **Not done:** HSTS (hard to undo, and a mistake can lock browsers out), a redirect for the raw IP, HTTPS from the load balancer to the pods.
 - **Cost:** about $0 (the certificate is free; the extra forwarding rule is probably in the same billing block, unverified against billing).

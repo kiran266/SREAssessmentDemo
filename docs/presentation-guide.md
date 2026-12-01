@@ -145,7 +145,7 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 21. *What about the Grafana key?* Grafana Cloud is outside GCP, so it needs a key for a read-only service account. It is
     outside the repo and in a private state bucket, and I delete it at teardown. The organization blocked key creation, so
     I overrode that policy for this project only.
-22. *Is it HTTPS?* Yes. I registered a domain, a Google-managed certificate covers the apex and `www`, and TLS ends at the global load balancer with a minimum of TLS 1.2. The certificate took about 8 minutes to become active and 1.5 more minutes before the edge served it. Port 80 still serves plain HTTP until the redirect is switched on. For production I would add Cloud Armor.
+22. *Is it HTTPS?* Yes. I registered a domain, a Google-managed certificate covers the apex and `www`, and TLS ends at the global load balancer with a minimum of TLS 1.2. The certificate took about 8 minutes to become active and 1.5 more minutes before the edge served it; the redirect took about 3 minutes to take effect. HTTP requests for the domain names get a 301 redirect, while the raw IP is still served over HTTP because the certificate does not cover an IP address. For production I would add Cloud Armor.
 
 **Terraform and process**
 

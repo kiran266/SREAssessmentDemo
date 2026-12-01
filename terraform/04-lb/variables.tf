@@ -111,3 +111,9 @@ variable "domain_name" {
   type        = string
   default     = "sreassessment-demo.com"
 }
+
+variable "redirect_http_to_https" {
+  description = "Redirect HTTP requests for the domain names to HTTPS (301). Requests by IP are still served over HTTP. Turn on only after HTTPS works."
+  type        = bool
+  default     = true
+}
