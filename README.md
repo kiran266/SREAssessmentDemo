@@ -68,7 +68,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 |---|---|---|
 | New GCP project | Verified | `sre-assessment-516401-d6`, under an organization |
 | Resource hierarchy (Folder, Project) | Documented only | The project sits under the organization; no folder was created |
-| IAM roles for Dev, Ops, SRE, CI/CD | Built, not verified | Roles are defined in code, but the member lists are empty so no bindings exist. The `cicd-deployer` service account exists. |
+| IAM roles for Dev, Ops, SRE, CI/CD | **Verified** | One member per Dev, Ops and SRE role set is bound (9 bindings, live policy checked); only SRE can create or delete clusters. CI/CD is the `cicd-deployer` service account. Not tested by signing in as the Dev or Ops accounts. See [evidence/13-iam-members.txt](docs/evidence/13-iam-members.txt) |
 | VPC with segregated subnets | Verified | `sre-vpc`: two GKE subnets and an `ops-subnet`, with pod and service ranges |
 | Central logging sinks | Verified | Three sinks to BigQuery |
 | Central Monitoring sink / alert policies | **Verified** | Three alert policies and an email channel (`06-alerts`); see [evidence/11-alerts.txt](docs/evidence/11-alerts.txt) |

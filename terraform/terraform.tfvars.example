@@ -17,7 +17,7 @@ enable_nat = false
 # BigQuery location for the log-export datasets.
 bq_location = "US"
 
-# Optional IAM members per team, for example ["user:name@example.com", "group:sre@example.com"].
+# IAM members per team, for example ["user:name@example.com", "group:sre@example.com"]. Keep real addresses only in the gitignored terraform.tfvars.
 team_members = {
   dev = []
   ops = []

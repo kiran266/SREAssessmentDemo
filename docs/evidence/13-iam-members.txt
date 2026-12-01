@@ -1,0 +1,24 @@
+IAM members for Dev, Ops and SRE (terraform/01-foundation, applied 2026-12-01)
+Terraform: 9 added, 0 changed, 0 destroyed. Only google_project_iam_member.team resources were in the plan.
+Addresses of the Dev and Ops members are masked here; the real values live only in the gitignored terraform.tfvars.
+
+Live IAM policy (human members):
+  Dev  (b*****2@gmail.com)        roles/container.developer, roles/logging.viewer
+  Ops  (b*******4@gmail.com)      roles/container.viewer, roles/monitoring.editor, roles/logging.viewer
+  SRE  (buddalakiran@gmail.com)   roles/container.admin, roles/monitoring.admin, roles/logging.viewer, roles/bigquery.jobUser
+                                   (also roles/owner, granted before this work)
+  CI/CD: service account cicd-deployer (roles/container.developer + Artifact Registry writer), applied earlier.
+
+What each role set can do to clusters (from 'gcloud iam roles describe'):
+roles/container.developer  permissions=386  clusters.get=True  clusters.delete=False clusters.create=False
+roles/container.viewer     permissions=170  clusters.get=True  clusters.delete=False clusters.create=False
+roles/container.admin      permissions=434  clusters.get=True  clusters.delete=True  clusters.create=True
+roles/monitoring.editor    permissions=83   clusters.get=False clusters.delete=False clusters.create=False
+roles/monitoring.admin     permissions=85   clusters.get=False clusters.delete=False clusters.create=False
+
+Reading: Dev can use cluster workloads but cannot create or delete clusters. Ops can only view clusters. Only the
+SRE role set can create or delete clusters. Separation of duties holds by role definition. Not tested by signing in
+as the Dev or Ops accounts, and Policy Troubleshooter was not used (its API is not enabled; enabling it would change
+the project).
+
+Regression check after apply: scripts/verify.ps1 -> all 18 checks PASS.

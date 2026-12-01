@@ -11,6 +11,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D3 | Alerts: three signals, load balancer 5xx threshold 2%, email channel | Accepted |
 | D4 | Secret Manager + Workload Identity demo runs in both clusters | Accepted (built and verified) |
 | D5 | Plan, review, then apply for every change | Accepted |
+| D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D6 | Repository access for the assessor | Open |
 
 ---
@@ -78,3 +79,14 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Options:** private repo with the assessor as a read-only collaborator; a zip of the repository; a public repo.
 - **Leaning:** private repo plus collaborator invite, zip as fallback. A public repo would expose the project ID, load balancer IP, Grafana URL and an email address (no secrets).
 - **To decide:** ask the assessor which they prefer. Push once, after the gap work is tagged `gaps-closed`.
+
+## D7. Real Dev, Ops and SRE members, addresses kept out of git
+
+- **Context:** The role sets for Dev, Ops and SRE existed in `01-foundation/iam.tf`, but the member lists were empty, so no one held them. The only human was the project Owner.
+- **Decision:** Bind one real member to each role set by filling `team_members`: Dev and Ops use two other people's Google accounts, and SRE uses the project owner. Result: 9 bindings.
+- **Why real accounts, not only my own:** Owner already has every permission, so SRE roles on the same account prove nothing. Using different accounts for Dev and Ops shows real separation of duties.
+- **Where the addresses live:** In the gitignored `terraform/terraform.tfvars` only. The committed repository still shows empty lists and placeholders, and evidence files mask the two other people's addresses.
+- **What was checked:** the live IAM policy lists exactly the intended roles per member, and the role definitions show only the SRE set can create or delete clusters. `verify.ps1` still passed 18 of 18.
+- **Not done, on purpose:** signing in as the Dev or Ops accounts to test denial (needs their credentials), and Policy Troubleshooter (its API is not enabled, and enabling it changes the project).
+- **Risks accepted:** the two members hold project-level roles with no expiry until teardown or removal. The org policy that restricts member domains did not block these addresses. Production would use groups, per-environment projects, and time-bound elevation for `container.admin` and `monitoring.admin`.
+- **Consequence:** these bindings are in `01-foundation` state, so they are removed when that layer is destroyed or the project is deleted. Remove the two accounts after the assessment if you keep the project.
