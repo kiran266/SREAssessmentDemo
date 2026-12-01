@@ -64,6 +64,9 @@ resource "google_compute_backend_service" "app" {
   timeout_sec           = 30
   health_checks         = [google_compute_health_check.app.id]
 
+  # Cloud Armor policy from armor.tf; empty when enable_armor is false.
+  security_policy = local.armor_enabled ? google_compute_security_policy.app[0].id : null
+
   # Request logs are exported to BigQuery (lb_logs) by the foundation layer's sink.
   log_config {
     enable      = true

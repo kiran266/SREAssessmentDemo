@@ -1,4 +1,4 @@
-﻿# BigQuery sample query results (captured 2026-12-01 05:08:57Z)
+# BigQuery sample query results (captured 2026-12-01 05:08:57Z)
 
 ## 01_error_rate_over_time.sql
 +---------------------+-------+----------+--------+----------------+
@@ -118,3 +118,14 @@
 | app-b-backend | 4xx          |      158 |           7.47 |
 | app-b-backend | 5xx          |      101 |           4.78 |
 +---------------+--------------+----------+----------------+
+
+## 08_cloud_armor_decisions.sql (added after Cloud Armor was enabled in preview mode, 2026-12-01)
++-----------------------+-----------------+---------------------------------+------------------+----------+-------------------------+
+| preview_rule_priority | preview_outcome |        matched_waf_rules        | enforced_outcome | requests | client_or_server_errors |
++-----------------------+-----------------+---------------------------------+------------------+----------+-------------------------+
+|                1020.0 | ACCEPT          |                                 | ACCEPT           |      636 |                      10 |
+|                1020.0 | DENY            |                                 | ACCEPT           |       86 |                       0 |
+|                1000.0 | DENY            | owasp-crs-v030301-id942100-sqli | ACCEPT           |        7 |                       0 |
+|                1010.0 | DENY            | owasp-crs-v030301-id941100-xss  | ACCEPT           |        2 |                       0 |
++-----------------------+-----------------+---------------------------------+------------------+----------+-------------------------+
+(Includes my earlier test batches. The 86 are the burst above the 600-per-minute limit; every row is ACCEPT when enforced because the rules are in preview.)

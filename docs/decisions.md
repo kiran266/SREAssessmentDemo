@@ -16,6 +16,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
 | D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Accepted (both phases applied) |
+| D11 | Cloud Armor WAF policy, preview first | Preview applied; enforcing not decided |
 
 ---
 
@@ -146,3 +147,17 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Phase 2 result:** 1 added, 1 changed, 0 destroyed. The redirect took effect about 3 minutes after the apply (longer than expected). Domain names return 301 to HTTPS with path and query kept; Google writes the target with an explicit `:443`, which is harmless. The IP stays on HTTP with 200, HTTPS is unchanged, drift is clean after the variable default was set to true (without that, the next plain plan would have switched the redirect off), and `verify.ps1` passes 24 of 24. Rollback is `redirect_http_to_https = false`; browsers cache a 301, which is acceptable while HTTPS works.
 - **Not done:** HSTS (hard to undo, and a mistake can lock browsers out), a redirect for the raw IP, HTTPS from the load balancer to the pods.
 - **Cost:** about $0 (the certificate is free; the extra forwarding rule is probably in the same billing block, unverified against billing).
+
+## D11. Cloud Armor WAF policy, preview first
+
+- **Context:** The brief lists WAF (Cloud Armor) threat inspection. The endpoint is public over HTTPS (D10) with no request filtering.
+- **Decision:** One policy `sre-armor-policy`, attached to both backend services, in `04-lb/armor.tf` behind `enable_armor`. Rules: SQL injection (preconfigured `sqli-v33-stable`, sensitivity 1), cross-site scripting (`xss-v33-stable`, sensitivity 1) and a 600 requests per minute per-IP rate limit, plus the required default allow. The WAF rules and the rate rule start in **preview**, which evaluates and logs but never blocks.
+- **Why preview first:** a wrong rule would hit real traffic, and the project has real-looking traffic (the load generator, the intentional `/error` and `/items/99` paths). Preview shows what would be blocked before anything is.
+- **Why sensitivity 1:** the least aggressive level, to keep false positives down.
+- **Why the rate rule stays in preview permanently:** this project's own load generator reaches about 1,000 requests a minute from one IP, which any sensible per-IP limit would block.
+- **Scope of the change:** it edits two working resources (the backend services gain a `security_policy` attribute). That is why it is gated: with `enable_armor = false` the plan shows no changes, and switching it off detaches and deletes the policy.
+- **Cost, corrected:** I first said "well under $1 for a few days". From Google's price list (Cloud Armor Standard, pay as you go) it is about $5 a month per policy plus about $1 a month per rule plus $0.75 per million requests, which is about $0.35 a day with 4 rules, roughly $2 for five days. Billing was not checked. Teardown removes the policy together with the load balancer, so the charge stops.
+- **Result:** 1 added, 2 changed, 0 destroyed. After the policy propagated, the logs showed the right verdict for every test: both SQL injection payloads flagged by rule 1000 (OWASP 942100), both XSS payloads by rule 1010 (OWASP 941100), 86 of a 700-request burst flagged by the rate rule, and no flag on normal requests or the intentional error paths. Everything was still served (200, or the app's own 500 and 404). Query `08_cloud_armor_decisions.sql` shows the same in BigQuery. Evidence: `17-cloud-armor.txt`. `verify.ps1` passes 24 of 24 and the layer shows no drift.
+- **Propagation:** the policy took about 3 to 4 minutes after the backend update to start evaluating requests. My first two tests ran too early and were discarded and repeated.
+- **Not done:** enforcing. Right now Cloud Armor **blocks nothing**, and the docs say so. Enforcing means setting `armor_enforce = true`, re-testing that attack payloads get 403 while normal traffic stays 200, and re-running the checks, with its own plan and approval.
+- **Risks left:** false positives once enforced; the policy only covers traffic through the load balancer; preconfigured rules reduce risk and do not replace secure code.

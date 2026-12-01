@@ -81,7 +81,7 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 
 ## What to say about the gaps (say it first)
 
-"Here is what I did not do, and why." Then read the "Not done" rows: no Cloud Armor, no tracing or
+"Here is what I did not do, and why." Then read the "Not done" rows: Cloud Armor is in preview only (it flags but does not block), no tracing or
 profiling instrumentation, public nodes, the main apps do not use Secret Manager (only a demo workload does), and the
 full Terraform has not been re-run from a clean project. This builds trust; do not wait to be asked.
 
@@ -145,15 +145,15 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 21. *What about the Grafana key?* Grafana Cloud is outside GCP, so it needs a key for a read-only service account. It is
     outside the repo and in a private state bucket, and I delete it at teardown. The organization blocked key creation, so
     I overrode that policy for this project only.
-22. *Is it HTTPS?* Yes. I registered a domain, a Google-managed certificate covers the apex and `www`, and TLS ends at the global load balancer with a minimum of TLS 1.2. The certificate took about 8 minutes to become active and 1.5 more minutes before the edge served it; the redirect took about 3 minutes to take effect. HTTP requests for the domain names get a 301 redirect, while the raw IP is still served over HTTP because the certificate does not cover an IP address. For production I would add Cloud Armor.
+22. *Is it HTTPS?* Yes. I registered a domain, a Google-managed certificate covers the apex and `www`, and TLS ends at the global load balancer with a minimum of TLS 1.2. The certificate took about 8 minutes to become active and 1.5 more minutes before the edge served it; the redirect took about 3 minutes to take effect. HTTP requests for the domain names get a 301 redirect, while the raw IP is still served over HTTP because the certificate does not cover an IP address. Cloud Armor is attached in preview mode: it flags SQL injection, XSS and rate-limit hits in the logs but blocks nothing yet.
 
 **Terraform and process**
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Twenty logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Twenty-two logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
-25. *What would you do with another day?* Cloud Armor, private nodes, tracing, and a clean
+25. *What would you do with another day?* Enforce Cloud Armor after tuning, private nodes, tracing, and a clean
     rebuild test.
 26. *What does it cost?* About $5 to $6 per day by my estimate, mostly the two clusters. I have not compared it with the
     billing console.

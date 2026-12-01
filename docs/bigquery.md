@@ -66,6 +66,7 @@ after replacing the placeholder.
 | `05_pod_warning_events.sql` | Which Kubernetes warnings occurred, per cluster and namespace? (restart and crash investigation) |
 | `06_per_cluster_comparison.sql` | Traffic, error rate and p95 per cluster (shows distribution and failover) |
 | `07_lb_status_by_backend.sql` | Load balancer status classes per backend |
+| `08_cloud_armor_decisions.sql` | What Cloud Armor decided for each request (preview and enforced), by rule and matched WAF signature |
 
 ## What the results showed
 

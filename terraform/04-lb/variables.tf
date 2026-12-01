@@ -117,3 +117,16 @@ variable "redirect_http_to_https" {
   type        = bool
   default     = true
 }
+
+# Cloud Armor (see docs/decisions.md, D11)
+variable "enable_armor" {
+  description = "Create the Cloud Armor policy and attach it to both backend services. Costs about $0.35 a day."
+  type        = bool
+  default     = true
+}
+
+variable "armor_enforce" {
+  description = "false = the SQL injection and XSS rules only log what they would block (preview); true = they block."
+  type        = bool
+  default     = false
+}

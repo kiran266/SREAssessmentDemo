@@ -25,3 +25,8 @@ output "certificate_name" {
   description = "Check status with: gcloud compute ssl-certificates describe <name> --global"
   value       = local.https_enabled ? google_compute_managed_ssl_certificate.app[0].name : null
 }
+
+output "armor_policy" {
+  description = "Cloud Armor policy attached to the backend services (null when enable_armor is false)."
+  value       = local.armor_enabled ? google_compute_security_policy.app[0].name : null
+}

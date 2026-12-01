@@ -1,0 +1,39 @@
+Cloud Armor WAF policy in PREVIEW mode (terraform/04-lb/armor.tf), applied 2026-12-01
+
+Terraform: 1 added, 2 changed, 0 destroyed. The policy sre-armor-policy was attached to app-a-backend and app-b-backend
+(the changed attribute is security_policy only). No other resource was touched.
+
+Rules (all preview = true; nothing is blocked):
+  1000  deny(403)   evaluatePreconfiguredWaf('sqli-v33-stable', {'sensitivity': 1})   SQL injection
+  1010  deny(403)   evaluatePreconfiguredWaf('xss-v33-stable',  {'sensitivity': 1})   cross-site scripting
+  1020  throttle    600 requests/min per client IP, exceed = deny(429)                 rate limit (always preview)
+  2147483647 allow  default rule (enforced)
+
+Propagation: the apply finished about 12:50. Requests sent at 12:50 and 12:52 carried NO policy verdicts in the logs;
+every request from 12:53:38 on did. So the policy took about 3 to 4 minutes after the backend update to reach the edge.
+Tests that ran before that were discarded and repeated.
+
+Clean test (13:02, tag armorfinal130246), all requests were SERVED because the rules only log:
+  request                                   status  preview verdict                                enforced
+  /a/ normal                                200     prio 1020 ACCEPT                               ACCEPT
+  /b/ normal                                200     prio 1020 ACCEPT                               ACCEPT
+  /a/error (intentional app error)          500     prio 1020 ACCEPT                               ACCEPT
+  /a/items/99 (intentional 404)             404     prio 1020 ACCEPT                               ACCEPT
+  /a/?id=1' OR '1'='1                       200     prio 1000 DENY  owasp-crs-v030301-id942100-sqli  ACCEPT
+  /b/?q=1; DROP TABLE users--               200     prio 1000 DENY  owasp-crs-v030301-id942100-sqli  ACCEPT
+  /a/?q=<script>alert(1)</script>           200     prio 1010 DENY  owasp-crs-v030301-id941100-xss   ACCEPT
+  /b/?name=<img src=x onerror=alert(1)>     200     prio 1010 DENY  owasp-crs-v030301-id941100-xss   ACCEPT
+  Burst of 700 requests in about 4 seconds from one IP: all 200; preview verdict DENY (rate rule) for 86, ACCEPT for 614.
+Reading: no false positives on normal or intentional-error requests; every attack-looking request is flagged by the rule
+for its class. These are harmless test payloads sent by me, tagged with armortest/armorfinal in the URL.
+
+Log fields: jsonPayload.previewSecurityPolicy (name, priority, outcome, preconfiguredExprIds, preview=true) and
+jsonPayload.enforcedSecurityPolicy (outcome ACCEPT via the default rule). They are also in BigQuery, under
+lb_logs.requests as jsonpayload_type_loadbalancerlogentry.previewsecuritypolicy.* (query 08_cloud_armor_decisions.sql).
+
+Not done: the rules are NOT enforced (armor_enforce = false), so Cloud Armor currently blocks nothing. The security
+benefit starts only when armor_enforce is switched on, which needs its own plan and approval.
+
+Regression: terraform plan in 04-lb exit code 0 after the default was set to true; scripts/verify.ps1 -Domain
+sreassessment-demo.com -> all 24 checks PASS.
+Cost: about 0.35 USD a day while the load balancer exists (estimate from Google's price list; not checked against billing).

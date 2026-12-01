@@ -12,8 +12,8 @@ The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProbl
 |---|---|---|
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
 | Screenshot or export of Grafana dashboard | **Done.** 6 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
-| Sample BigQuery queries demonstrating log analysis | **Done.** 9 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 20 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Sample BigQuery queries demonstrating log analysis | **Done.** 10 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 22 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -107,7 +107,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Cloud DNS, domain | **Verified** | `sreassessment-demo.com` and `www.` resolve to the load balancer IP, over HTTP and HTTPS. |
 | Global load balancer, URI routing, nearest-cluster | Verified | |
 | SSL termination at the edge | **Verified** | Google-managed certificate, TLS 1.2 and above, terminated at the global load balancer. See [evidence/16-https.txt](docs/evidence/16-https.txt). HTTP requests for the domain names get a 301 redirect to HTTPS; the raw IP is still served over HTTP. |
-| Cloud Armor | Not done | |
+| Cloud Armor | **Verified in preview mode** | Policy attached to both backends; SQL injection, XSS and rate rules flag test attacks in the logs but **block nothing yet**. See [evidence/17-cloud-armor.txt](docs/evidence/17-cloud-armor.txt) |
 | Health-check failover | Verified | Failover test: 13 s |
 
 ### 5. Observability
@@ -138,7 +138,8 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Workload Identity | **Verified for a demo workload** | Key-less secret access from both clusters; the main apps never call Google APIs |
 | Secret Manager | Verified for a demo workload | [evidence 12](docs/evidence/12-secrets-workload-identity.txt) |
 | Private GKE clusters | Not done | |
-| Cloud Armor, Binary Authorization | Not done | |
+| Cloud Armor | Verified in preview mode (not enforcing) | [evidence 17](docs/evidence/17-cloud-armor.txt) |
+| Binary Authorization | Not done | |
 | Least-privilege node identity, hardened containers, restricted API access | Verified | |
 
 ### 8. Deliverables
@@ -153,7 +154,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 ## Known limitations
 
-- The raw IP (`http://136.82.131.17`) is still plain HTTP, because the certificate covers only the domain names. There is no WAF.
+- The raw IP (`http://136.82.131.17`) is still plain HTTP, because the certificate covers only the domain names. Cloud Armor runs in preview mode, so it logs what it would block but blocks nothing yet.
 - Nodes are public, with the Kubernetes API limited to one IP.
 - The clusters are zonal with one node each, so a zone failure takes that cluster down.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.
