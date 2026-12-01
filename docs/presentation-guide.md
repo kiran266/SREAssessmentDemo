@@ -16,7 +16,7 @@ proved that when one cluster fails, traffic moves to the other in about 13 secon
 | Clusters | `gke-primary` (us-central1-a), `gke-secondary` (us-east1-b), GKE Standard zonal, Kubernetes 1.36 |
 | Nodes | 1 `e2-medium` per cluster, autoscaling 1 to 2 |
 | Pods | 2 replicas per app per cluster = 8 pods; HPA 2 to 4 at 70% CPU |
-| Public endpoint | `http://136.82.131.17` (`/` and `/a/` = app-a, `/b/` = app-b) |
+| Public endpoint | `https://www.sreassessment-demo.com` or `http://136.82.131.17` (`/` and `/a/` = app-a, `/b/` = app-b) |
 | Terraform | 6 layers, about 100 resources: 1 bootstrap, 46 foundation, 4 clusters, 38 workloads, 7 load balancer, 4 Grafana |
 | Log datasets | `app_logs`, `gke_system_logs`, `lb_logs`, one sink each, 14-day table expiry |
 | BigQuery data | about 21,000 app log rows and 18,000 load balancer rows by the end |
@@ -62,7 +62,7 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 1. **Two regions, one global load balancer.** Regional redundancy plus nearest-cluster routing and automatic failover.
 2. **Standalone NEGs instead of Multi-cluster Ingress.** Same routing and failover, less setup. The honest trade-off is that it is not the product the brief names.
 3. **GKE Standard, zonal, one small node each.** Cheapest option that still shows node pools. A zone failure takes that cluster down, and the other covers it.
-4. **HTTP only.** No domain was available. HTTPS needs a domain and a managed certificate.
+4. **HTTPS terminates at the load balancer.** The traffic from the load balancer to the pods is plain HTTP inside Google's network.
 5. **Public nodes with the API locked to one IP.** Avoids NAT cost and time. Private nodes are a Terraform switch, not deployed.
 6. **Three log datasets.** One bad source cannot block the others. This is what limited the damage in the incident.
 7. **Metrics from Cloud Monitoring, logs from BigQuery.** Right tool per data type.
@@ -81,7 +81,7 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 
 ## What to say about the gaps (say it first)
 
-"Here is what I did not do, and why." Then read the "Not done" rows: no HTTPS or domain, no Cloud Armor, no tracing or
+"Here is what I did not do, and why." Then read the "Not done" rows: no Cloud Armor, no tracing or
 profiling instrumentation, public nodes, the main apps do not use Secret Manager (only a demo workload does), and the
 full Terraform has not been re-run from a clean project. This builds trust; do not wait to be asked.
 
@@ -145,15 +145,15 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 21. *What about the Grafana key?* Grafana Cloud is outside GCP, so it needs a key for a read-only service account. It is
     outside the repo and in a private state bucket, and I delete it at teardown. The organization blocked key creation, so
     I overrode that policy for this project only.
-22. *Why HTTP?* No domain. For production I would use a domain, a managed certificate and Cloud Armor.
+22. *Is it HTTPS?* Yes. I registered a domain, a Google-managed certificate covers the apex and `www`, and TLS ends at the global load balancer with a minimum of TLS 1.2. The certificate took about 8 minutes to become active and 1.5 more minutes before the edge served it. Port 80 still serves plain HTTP until the redirect is switched on. For production I would add Cloud Armor.
 
 **Terraform and process**
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Eighteen logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Twenty logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
-25. *What would you do with another day?* HTTPS with a domain, Cloud Armor, private nodes, tracing, and a clean
+25. *What would you do with another day?* Cloud Armor, private nodes, tracing, and a clean
     rebuild test.
 26. *What does it cost?* About $5 to $6 per day by my estimate, mostly the two clusters. I have not compared it with the
     billing console.

@@ -75,7 +75,9 @@ automatically once its pods are healthy.
 | Private cluster and Cloud NAT | **Not implemented** | Terraform switch exists (`enable_nat`); nodes are public. |
 | Cloud Armor (WAF) | **Not implemented** | Costs extra and was out of scope. |
 | Binary Authorization | **Not implemented** | |
-| Alerting | Implemented | Layer `06-alerts`: load balancer 5xx above 2% (5 min), container restarts above 3 in 10 min, log export errors; one email channel. See decision D3. | | No domain; the endpoint is HTTP only. |
+| Alerting | Implemented | Layer `06-alerts`: load balancer 5xx above 2% (5 min), container restarts above 3 in 10 min, log export errors; one email channel. See decision D3. |
+| TLS (HTTPS) | **Implemented** | Google-managed certificate for `sreassessment-demo.com` and `www.`, terminated at the global load balancer, minimum TLS 1.2, issuer Google Trust Services, 90-day certificate that renews itself. Traffic from the load balancer to the pods is plain HTTP inside Google's network. HTTP to HTTPS redirect for the domain names is phase 2 of decision D10. See [evidence 16](evidence/16-https.txt). |
+| Deletion protection | Implemented for three resources | `prevent_destroy` on the DNS zone, the load balancer's static IP and the state bucket. See decisions D8 and D9. |
 | Network policies, Pod Security Admission | **Not implemented** | |
 
 ### Things to clean up after the assessment

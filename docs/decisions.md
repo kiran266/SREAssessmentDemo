@@ -11,10 +11,11 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D3 | Alerts: three signals, load balancer 5xx threshold 2%, email channel | Accepted |
 | D4 | Secret Manager + Workload Identity demo runs in both clusters | Accepted (built and verified) |
 | D5 | Plan, review, then apply for every change | Accepted |
+| D6 | Repository access for the assessor | Open |
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
-| D6 | Repository access for the assessor | Open |
+| D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Phase 1 applied, phase 2 pending |
 
 ---
 
@@ -132,3 +133,15 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Tested:** a full `terraform plan -destroy` is blocked in `04-lb`, `00-bootstrap` and `08-dns` with "Instance cannot be destroyed". Drift check of those three layers is clean and `verify.ps1` passes 21 of 21.
 - **Teardown consequence:** `teardown.ps1` removes the rest of the load balancer by targeting each resource except the IP, and leaves the IP (a small idle charge, roughly the figure in `cost-and-teardown.md`). `-ReleaseProtected` lifts the protection for that run only and restores the file afterwards. The state bucket and DNS zone are never destroyed by the script.
 - **Bug found by testing before relying on it:** the targeted destroy failed with "Invalid target" because Windows PowerShell strips the quotes in addresses such as `app["app-a"]`. Fixed by escaping them; the retest listed 6 resources to destroy and not the IP. The destroy itself was never run, so `teardown.ps1` is still untested end to end.
+
+## D10. HTTPS with a managed certificate; redirect only the domain names, in two phases
+
+- **Context:** The brief lists SSL termination at the edge. The endpoint was HTTP only until the domain existed (D8).
+- **Decision:** A Google-managed certificate for `sreassessment-demo.com` and `www.sreassessment-demo.com`, an HTTPS proxy that **reuses the existing URL map**, a port-443 forwarding rule on the same static IP, and an SSL policy with a minimum of TLS 1.2 (MODERN profile). All of it lives in `04-lb/https.tf`, behind `enable_https`, so no existing resource is edited.
+- **Why a managed certificate:** free, renews itself, and needs no private key handling. Alternatives rejected: a self-signed certificate (browser warnings), `sslip.io` (unverified), a certificate bought elsewhere (cost, manual renewal).
+- **Why reuse the URL map:** HTTPS routing is guaranteed to match HTTP routing.
+- **Two phases:** phase 1 adds HTTPS and leaves port 80 alone; phase 2 adds the redirect, gated by a variable, and only after HTTPS has been verified. Reason: a 301 is cached by browsers, so the redirect must never point at an HTTPS path that does not work yet.
+- **Phase 2 design, chosen because of a trap found in the code:** a blanket redirect would send `http://136.82.131.17/` to `https://136.82.131.17/`, where the certificate (issued for the domain names) does not match, breaking the IP URL and 5 existing checks. So port 80 gets its **own** URL map that redirects only the two domain hosts (301, path and query kept) and serves everything else (the IP) exactly as today. A redirect rule in the existing map would also fire for HTTPS and loop. The cost: the route rules exist in two maps.
+- **Phase 1 result:** 4 resources added, 0 changed. Certificate ACTIVE about 8 minutes after the apply, and HTTPS answered about 1.5 minutes after that. All six HTTPS URLs return 200 with a verified certificate (Google Trust Services, valid to 2027-03-01, TLS 1.3 negotiated); forced TLS 1.2 works; forced TLS 1.1 failed on the client (not independent proof of the server policy). Port 80 unchanged. `verify.ps1 -Domain` passes 24 of 24. Evidence: `16-https.txt`.
+- **Not done:** HSTS (hard to undo, and a mistake can lock browsers out), a redirect for the raw IP, HTTPS from the load balancer to the pods.
+- **Cost:** about $0 (the certificate is free; the extra forwarding rule is probably in the same billing block, unverified against billing).

@@ -1,0 +1,34 @@
+HTTPS on the global load balancer, phase 1 (terraform/04-lb/https.tf), applied 2026-12-01
+
+Terraform: 4 added, 0 changed, 0 destroyed (managed certificate, SSL policy, HTTPS proxy, port-443 forwarding rule).
+Port 80 resources were not touched.
+
+Timeline (local time):
+  12:25  apply complete; certificate sre-cert-d7229338 PROVISIONING for both names
+  12:33  certificate ACTIVE for both names (about 8 minutes)
+  12:34  HTTPS started answering (about 1.5 minutes after ACTIVE; the edge needs a short time to pick up a new certificate,
+         and handshakes were closed until then)
+
+HTTPS status codes (curl, certificate verified by the OS trust store, ssl_verify_result = 0):
+  https://sreassessment-demo.com/            200
+  https://www.sreassessment-demo.com/        200
+  https://www.sreassessment-demo.com/a/      200
+  https://www.sreassessment-demo.com/b/      200
+  https://www.sreassessment-demo.com/a/call-b 200
+  https://sreassessment-demo.com/healthz     200
+
+Certificate (read over the TLS connection):
+  issuer    CN=WR3, O=Google Trust Services, C=US
+  valid     2026-12-01 to 2027-03-01 (90 days left when checked; Google-managed, renews automatically)
+  SAN       sreassessment-demo.com, www.sreassessment-demo.com
+  protocol  TLS 1.3 negotiated
+
+TLS versions:
+  forced TLS 1.2  -> 200
+  forced TLS 1.1  -> curl exit 35 (handshake failed). Caveat: this Windows client may refuse TLS 1.1 by itself, so this is
+                     consistent with the server policy (minimum TLS 1.2) but is not independent proof of it.
+
+Port 80 after the apply (unchanged):
+  http://136.82.131.17/             200
+  http://136.82.131.17/a/           200
+  http://www.sreassessment-demo.com/a/ 200   (the redirect is phase 2, not applied yet)

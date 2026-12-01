@@ -53,8 +53,8 @@ The six steps from the problem statement, against what is actually deployed.
 
 | Step | In the problem statement | What actually happens here |
 |---|---|---|
-| 1. DNS | Cloud DNS maps the domain to the load balancer IP | **Not implemented**: no domain. Customers use the load balancer's static IP, `http://136.82.131.17`. Cloud DNS and a managed certificate are documented only. |
-| 2. Global load balancer | SSL termination, URI routing, Cloud Armor, geo routing | The global external Application LB routes by URI (`/` and `/a/` to app-a, `/b/` to app-b, prefix stripped) and picks the nearest healthy backend. **No TLS** (HTTP only) and **no Cloud Armor**. |
+| 1. DNS | Cloud DNS maps the domain to the load balancer IP | **Implemented**: `sreassessment-demo.com` is registered in Cloud Domains and its public Cloud DNS zone (Terraform layer `08-dns`) has A records for the apex and `www` pointing at the load balancer's static IP, `136.82.131.17`. |
+| 2. Global load balancer | SSL termination, URI routing, Cloud Armor, geo routing | The global external Application LB routes by URI (`/` and `/a/` to app-a, `/b/` to app-b, prefix stripped) and picks the nearest healthy backend. TLS is terminated here with a Google-managed certificate (minimum TLS 1.2). **No Cloud Armor.** |
 | 3. Routing to GKE | Cluster-specific NEGs, failover | Each Service has a `cloud.google.com/neg` annotation, so GKE creates a standalone NEG per cluster and the load balancer uses all four as backends. Failover is by health check (3 failed probes, 10 s apart). |
 | 4. Ingress controller | GKE Ingress or NGINX | **No separate ingress controller.** The load balancer sends traffic straight to pod IPs through the NEGs (container-native load balancing), so there is no extra hop. |
 | 5. Service to pods | ClusterIP or NodePort behind NEG, rolling updates | `ClusterIP` Service behind a NEG, 2 replicas per app per cluster, rolling update with `maxUnavailable: 0`, PodDisruptionBudget of 1. |
@@ -67,7 +67,7 @@ The six steps from the problem statement, against what is actually deployed.
 | GKE Standard, zonal clusters, 1 `e2-medium` node each (autoscaling 1-2) | Cheapest option that still shows node pools. Fits the trial quotas. | A node or zone failure takes that cluster down; the other cluster covers it. |
 | Two clusters in different regions behind one global load balancer | Gives regional redundancy, nearest-cluster routing and failover, which the problem statement asks for. | More cost and more Terraform than one cluster. |
 | Standalone NEGs and a Terraform-built load balancer, not Multi-cluster Ingress | MCI is a product built for this, but it needs fleet setup and adds time. Standalone NEGs behind one backend service give the same routing and failover. | Not the product the problem statement names. Each Service must be annotated, and NEG names are fixed so Terraform can look them up. |
-| HTTP on a static IP, no domain | No domain was available. | Traffic is not encrypted. HTTPS needs a domain and a Google-managed certificate. |
+| Plain HTTP between the load balancer and the pods | TLS ends at the load balancer, which is the usual setup and keeps the apps simple. | Traffic inside Google's network is not encrypted. A service mesh would add mTLS but costs more. |
 | Public nodes, API restricted to one IP (`authorized_ip_cidr`) | Avoids Cloud NAT cost and time. | Nodes have external IPs (inbound is still blocked by firewall rules). Private nodes and Cloud NAT are a Terraform switch (`enable_nat`), not deployed. |
 | Three log datasets, one per sink | One bad source cannot block another (see the incident in [troubleshooting.md](troubleshooting.md)). Schemas stay separate. | More datasets to manage. |
 | Kubernetes metrics from Cloud Monitoring, logs from BigQuery | Metrics are not log exports, so Cloud Monitoring is the right source for restarts, CPU and memory. | Two data sources in Grafana. |

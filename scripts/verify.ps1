@@ -49,8 +49,24 @@ if ($Domain) {
     foreach ($fqdn in $Domain, "www.$Domain") {
         Check "DNS: $fqdn resolves to the load balancer IP" { $r = (Resolve-DnsName $fqdn -Type A -Server 8.8.8.8 -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq "A" }).IPAddress; if ($r -contains $lbIp) { "$fqdn -> $lbIp" } }
     }
-    Check "GET http://www.$Domain/a/ returns 200" { $code = curl.exe -s -o NUL -w "%{http_code}" --max-time 10 "http://www.$Domain/a/"; if ($code -eq "200") { "HTTP $code" } }
+    # 200 before the HTTP-to-HTTPS redirect is switched on, 301 after (see decision D10)
+    Check "GET http://www.$Domain/a/ returns 200 or 301" { $code = curl.exe -s -o NUL -w "%{http_code}" --max-time 10 "http://www.$Domain/a/"; if ($code -in "200", "301") { "HTTP $code" } }
+    foreach ($fqdn in $Domain, "www.$Domain") {
+        Check "GET https://$fqdn/a/ returns 200 with a verified certificate" { $r = curl.exe -s -o NUL -w "%{http_code} %{ssl_verify_result}" --max-time 15 "https://$fqdn/a/"; if ($r -eq "200 0") { "HTTPS 200, certificate verified" } }
+    }
+    Check "certificate for $Domain is valid for more than 14 days" {
+        $c = New-Object Net.Sockets.TcpClient($Domain, 443)
+        try {
+            $ssl = New-Object Net.Security.SslStream($c.GetStream(), $false)
+            $ssl.AuthenticateAsClient($Domain)
+            $x = New-Object Security.Cryptography.X509Certificates.X509Certificate2($ssl.RemoteCertificate)
+            $days = [int]($x.NotAfter - (Get-Date)).TotalDays
+            if ($days -gt 14) { "$days days left" }
+        }
+        finally { $c.Close() }
+    }
 }
+
 # Log export
 Check "BigQuery app_logs has rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.app_logs.stdout``"; if ([int]$n -gt 0) { "$n rows" } }
 Check "BigQuery lb_logs has rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.lb_logs.requests``"; if ([int]$n -gt 0) { "$n rows" } }

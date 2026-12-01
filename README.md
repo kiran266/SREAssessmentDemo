@@ -10,10 +10,10 @@ The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProbl
 
 | Graded item | Result | Where to look |
 |---|---|---|
-| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `http://136.82.131.17`, also `http://www.sreassessment-demo.com` (only while the environment is running). Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
+| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (also `http://136.82.131.17` by IP), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
 | Screenshot or export of Grafana dashboard | **Done.** 6 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 9 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 18 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 20 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -104,9 +104,9 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 | Item | Status | Notes |
 |---|---|---|
-| Cloud DNS, domain | **Verified** | `sreassessment-demo.com` and `www.` resolve to the load balancer IP and serve over HTTP. HTTPS is still pending. |
+| Cloud DNS, domain | **Verified** | `sreassessment-demo.com` and `www.` resolve to the load balancer IP, over HTTP and HTTPS. |
 | Global load balancer, URI routing, nearest-cluster | Verified | |
-| SSL termination at the edge | Not done | HTTP only |
+| SSL termination at the edge | **Verified** | Google-managed certificate, TLS 1.2 and above, terminated at the global load balancer. See [evidence/16-https.txt](docs/evidence/16-https.txt). HTTP to HTTPS redirect for the domain names is the next step. |
 | Cloud Armor | Not done | |
 | Health-check failover | Verified | Failover test: 13 s |
 
@@ -153,7 +153,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 ## Known limitations
 
-- The endpoint is **HTTP only** and has no WAF.
+- Port 80 still serves plain HTTP (the redirect to HTTPS is not switched on yet), and there is no WAF.
 - Nodes are public, with the Kubernetes API limited to one IP.
 - The clusters are zonal with one node each, so a zone failure takes that cluster down.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.

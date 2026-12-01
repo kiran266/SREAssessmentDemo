@@ -98,3 +98,16 @@ variable "max_rate_per_endpoint" {
   type        = number
   default     = 100
 }
+
+# HTTPS (see docs/decisions.md, D10)
+variable "enable_https" {
+  description = "Add a Google-managed certificate and a port-443 listener. Port 80 is not changed by this switch."
+  type        = bool
+  default     = true
+}
+
+variable "domain_name" {
+  description = "Registered domain (layer 08-dns). The certificate covers this name and www."
+  type        = string
+  default     = "sreassessment-demo.com"
+}
