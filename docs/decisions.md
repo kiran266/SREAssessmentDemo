@@ -219,3 +219,10 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Known limits:** alert emails were not confirmed in an inbox and the channel's verification status is blank; at the last check, A and C were still open and expected to close by themselves; thresholds are guesses for a demo, not tuned values; a single noisy client behind a shared IP can trigger A or B.
 - **Cost:** about $0. Alert policies are free until Google's new alerting charge on September 1, 2027; the metric has a handful of series. I have not verified how log-based metrics are billed.
 - **Rollback:** remove `armor-monitoring.tf` and apply `06-alerts`; revert panel 7 in the dashboard template and apply `05-observability`.
+
+## D14. Define state, backups and recovery, and map the brief to what was built
+- **Context:** The brief says state handling and backups are "to be defined", and it names products (MCI, GKE Ingress, regional clusters, mesh, NAT) that the build replaces or omits. The existing docs had a short state section and did not say which deviations were deliberate.
+- **Decision:** `docs/security-ha-dr.md` now lists every kind of state with where it lives, how it is protected, how it is restored and what loss is tolerated. It also lists assets that are out of band (not in Terraform), objectives with measured versus estimated figures, and a recovery runbook. `docs/architecture.md` has a "brief, built, why" table for each deviation.
+- **Weakest point found while writing it:** layer 00's own state is a local file with no backup. The recovery is a `terraform import` of the bucket, documented but not exercised.
+- **Stale claim fixed:** the HA table said the rolling update was "not tested". It was measured in D12 and is not zero-downtime.
+- **Not done:** no state copy job, no cross-region copy, no restore drill. Recovery figures marked as estimates were not timed.

@@ -74,6 +74,22 @@ The six steps from the problem statement, against what is actually deployed.
 | Layered Terraform with remote state in GCS | Each layer applies and destroys on its own. The Kubernetes and Grafana providers need the clusters and Grafana to exist first. | Layers must be applied in order. |
 | Apps log one JSON line per request | One schema across both apps, queryable in BigQuery with no parsing. | Health probes are not logged, by design. |
 
+## What the brief asked for, what was built, and why
+
+Only items where the build differs from the wording of the brief, or where a position is needed, are listed. Everything else is in the
+README status table.
+
+| Brief says | Built | Why | Consequence |
+|---|---|---|---|
+| Multi-cluster Ingress (MCI) or Multi-cluster Services (MCS) | Terraform-built global external Application LB with a **standalone NEG per cluster** as backends | MCI needs fleet registration, a config cluster and extra APIs, and it is paid per fleet pod. Standalone NEGs give the same single global IP, nearest-healthy-cluster routing and health-check failover. | The brief's named product is not used. The failover was tested (13 s). Each Service carries a NEG annotation and NEG names are fixed in Terraform. |
+| GKE Ingress or NGINX controller (step 4) | **None.** The LB sends traffic directly to pod IPs (container-native load balancing). | One hop fewer, and no ingress controller to run, patch or pay for. | No in-cluster ingress features (per-cluster path rules, rate limits). Those are done at the LB and Cloud Armor instead. |
+| Zonal or regional GKE | **Zonal** Standard clusters, one per region | A regional cluster triples the node count per cluster (one per zone), which does not fit the trial quota or the budget. | A zone outage takes that cluster down. The second region is the redundancy, and was tested by failover. |
+| Zero-downtime rolling updates | `maxUnavailable: 0`, `maxSurge: 1`, PodDisruptionBudget, readiness probes, LB connection draining 300 s, 10 s `preStop` drain | These are the standard controls. | **Measured as not zero-downtime** (0.08% and 0.27% of probe requests failed). See [security-ha-dr.md](security-ha-dr.md) and decision D12. The next release is the first one with the drain on the old pods. |
+| Anthos Service Mesh, mTLS, canary traffic shaping | Not deployed. Canaries are done per cluster by tagging one cluster's image first (`image_tag_secondary`). | Mesh adds control-plane cost and capacity that two `e2-medium` nodes cannot spare. | Traffic between LB and pods is plain HTTP inside Google's network. No mesh tracing hooks; app-level OpenTelemetry is used instead. |
+| Shared VPC, Private Service Access | Single VPC in the one project; Private Service Access not configured | There is no host project, and no managed service needs a private connection (no Cloud SQL or Memorystore). | Recorded in [security-ha-dr.md](security-ha-dr.md). |
+| Cloud NAT for outbound egress | Not deployed; nodes have public IPs and inbound is blocked by firewall rules | Avoids NAT cost and gateway time. A Terraform switch exists (`enable_nat`). | Nodes can reach the internet directly. Private nodes were not tested. |
+| Pub/Sub, Cloud SQL or Memorystore for App B | Not used; App B is stateless | The brief says "can use". Nothing in the assessment needs state. | See "State, backups and recovery" in [security-ha-dr.md](security-ha-dr.md). |
+| Resource hierarchy (Folder, Project) | Project sits directly under the organization; no folder yet | A folder adds no function to a single project. Whether the account may create one has not been checked. | Being checked as a separate step; this row is updated with the result. |
 ## Requirement coverage
 
 See the status table in the [README](../README.md#status-against-the-problem-statement) for every item in the
