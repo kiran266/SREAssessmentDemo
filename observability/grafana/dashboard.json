@@ -357,6 +357,76 @@
                                    ],
                        "title":  "Memory usage by namespace",
                        "type":  "timeseries"
+                   },
+                   {
+                       "datasource":  {
+                                          "type":  "stackdriver",
+                                          "uid":  "sre-monitoring"
+                                      },
+                       "description":  "Requests blocked by the Cloud Armor policy, from the log-based metric sre_armor_decisions (rule 1000 = SQL injection, 1010 = cross-site scripting, 1020 = rate limit). Empty means nothing was blocked. See alerts in terraform/06-alerts.",
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "custom":  {
+                                                                           "drawStyle":  "bars",
+                                                                           "fillOpacity":  60,
+                                                                           "lineWidth":  1
+                                                                       },
+                                                            "decimals":  0,
+                                                            "min":  0,
+                                                            "unit":  "short"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "h":  9,
+                                       "w":  24,
+                                       "x":  0,
+                                       "y":  27
+                                   },
+                       "id":  7,
+                       "options":  {
+                                       "legend":  {
+                                                      "displayMode":  "list",
+                                                      "placement":  "bottom"
+                                                  },
+                                       "tooltip":  {
+                                                       "mode":  "multi"
+                                                   }
+                                   },
+                       "targets":  [
+                                       {
+                                           "aliasBy":  "rule {{metric.label.rule}}",
+                                           "datasource":  {
+                                                              "type":  "stackdriver",
+                                                              "uid":  "sre-monitoring"
+                                                          },
+                                           "queryType":  "timeSeriesList",
+                                           "refId":  "A",
+                                           "timeSeriesList":  {
+                                                                  "alignmentPeriod":  "60s",
+                                                                  "crossSeriesReducer":  "REDUCE_SUM",
+                                                                  "filters":  [
+                                                                                  "metric.type",
+                                                                                  "=",
+                                                                                  "logging.googleapis.com/user/sre_armor_decisions",
+                                                                                  "AND",
+                                                                                  "metric.label.outcome",
+                                                                                  "=",
+                                                                                  "DENY"
+                                                                              ],
+                                                                  "groupBys":  [
+                                                                                   "metric.label.rule"
+                                                                               ],
+                                                                  "perSeriesAligner":  "ALIGN_DELTA",
+                                                                  "projectName":  "sre-assessment-516401-d6",
+                                                                  "view":  "FULL"
+                                                              }
+                                       }
+                                   ],
+                       "title":  "Cloud Armor denied requests per minute, by rule",
+                       "type":  "timeseries"
                    }
                ],
     "refresh":  "1m",
@@ -405,5 +475,5 @@
     "timezone":  "utc",
     "title":  "SRE Assessment - Platform Overview",
     "uid":  "sre-platform",
-    "version":  2
+    "version":  3
 }

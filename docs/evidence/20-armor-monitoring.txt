@@ -1,0 +1,41 @@
+Monitoring of Cloud Armor denies (terraform/06-alerts/armor-monitoring.tf and dashboard panel 7), 2026-12-01
+
+What was built
+  - Log-based metric logging.googleapis.com/user/sre_armor_decisions: counts every load balancer request evaluated by the Cloud Armor
+    policy, labelled outcome (ACCEPT or DENY), rule (priority) and backend. In Cloud Monitoring it is attached to resource type
+    l7_lb_rule (NOT http_load_balancer, which is the log's type).
+  - Alert A "Cloud Armor blocked more than 5 attacks in 5 min": WAF denies (rules 1000 and 1010) > 5 in 5 minutes.
+  - Alert B "Cloud Armor rate limit denied more than 20 requests in 5 min": rule 1020 denies > 20 in 5 minutes.
+  - Alert C "Cloud Armor denying more than 5% of requests for 10 min": denied / all requests > 5% for 10 minutes (false-positive guard).
+  - All three notify the existing email channel (SRE on-call email). Applied: 4 added, 0 changed, 0 destroyed (after the filter fix below).
+  - Grafana panel 7 "Cloud Armor denied requests per minute, by rule" (1 in-place change to the dashboard). All 7 panels return data
+    (scripts/test-dashboard.ps1). dashboard.json re-exported (7 panels) and 07-grafana-dashboard.png re-rendered (1800x1670, last hour).
+
+Test 1: attacks and a burst (14:50 local)
+  12 attack-looking requests (6 SQL injection, 6 XSS) -> 12 x 403.   Burst of 700 requests -> 610 served (200), 90 denied (429).
+  Metric after it settled: rule 1000 = 6, rule 1010 = 6, rule 1020 = 90 denies. (The first two readings, 11/11/162, were
+  preliminary and settled within about two minutes.)
+  Alert A and alert B both OPENED at 20:53:57 UTC (about 4 minutes after the traffic) and both CLOSED on their own at 20:59:49 UTC.
+
+Test 2: sustained mixed traffic for 13 minutes (15:12:55 to 15:25:56 local; 984 pairs of one normal request and one SQL injection payload)
+  Every normal request 200 (984) and every attack 403 (984). The metric showed a steady deny ratio of 49 to 50% for 16 minutes.
+  Alert A opened again at 21:17:07 UTC. Alert C OPENED at 21:26:15 UTC, about 13 minutes after the traffic started (10-minute duration plus
+  evaluation delay), so the numerator/denominator ratio condition works. At 21:28:30 UTC both were still open; the traffic had just
+  stopped, and they were expected to close on their own as A and B did. Not re-checked afterwards (testing of alert C was skipped
+  at your request once it had opened).
+  Notification emails: incidents opened four times (A and B at 20:53:57, A at 21:17:07, C at 21:26:15). Delivery to
+  buddalakiran@gmail.com was not checked from here; the channel's verification status field was blank.
+
+Problems found while building and testing (all logged in troubleshooting.md, issues 31 to 34)
+  1. The alerts were first rejected ("The resource name does not represent a known descriptor"): they used the log's resource type
+     http_load_balancer, but Monitoring attaches the metric to l7_lb_rule. Found by reading the metric descriptor.
+  2. Two ratio-test runs "failed" with curl code 000 for minutes (first pair ok, everything after failed). The load balancer saw none of the
+     failed requests. Cause: my own script. PowerShell variable names are case-insensitive, so $b (the attack result) overwrote $B (the base
+     URL) after the first pair and every later URL became "403/a/?...". My first explanation ("transient network problem") was wrong.
+     Rerun with distinct names: clean.
+  3. I suspected the alerts would stay open forever on missing data (the DENY series has no points when nothing is denied) and planned a fix
+     (evaluation_missing_data and an auto-close). You declined, and the data showed the worry was wrong: A and B closed by themselves about
+     6 minutes after opening. The fix was never applied and the code was returned to match the live alerts (plan exit code 0).
+
+Open
+  - Whether the alert emails arrive (check the inbox), and that A and C close after their traffic stopped.

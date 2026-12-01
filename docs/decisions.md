@@ -18,6 +18,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Accepted (both phases applied) |
 | D11 | Cloud Armor WAF policy, preview first, then enforce all three rules | Accepted (enforcing) |
 | D12 | Cloud Trace with OpenTelemetry, canary on the secondary cluster first | Accepted (both clusters rolled; follow-ups open) |
+| D13 | Monitor Cloud Armor denies: one log-based metric, three alerts, one dashboard panel | Accepted |
 
 ---
 
@@ -199,3 +200,19 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **What I would do differently next time (not done):** shift traffic away from the cluster being rolled at the load balancer (capacity scaler 0 on its NEG) so users never see the transition; add a `startupProbe`; add node headroom first; and fix the exporter's resource regex so spans carry the cluster name. The new pods already have the drain hook, so the next rolling update has a better chance, but that is untested.
 - **Cost side effect:** both clusters now have 2 nodes (the autoscaler added them). They are not removed immediately; a few cents an hour per extra node.
 - **Honesty note for the presentation:** do not call this a zero-downtime rollout. Say it stayed available and that 0.1 to 0.3% of probe requests failed during the transition, with the cause identified.
+
+## D13. Monitor Cloud Armor denies: one log-based metric, three alerts, one dashboard panel
+
+- **Context:** Cloud Armor now enforces (D11), but a block was visible only to someone querying the logs. Nobody would be told about an attack, or about the WAF blocking legitimate users.
+- **Decision:** In `06-alerts`, one log-based metric `sre_armor_decisions` (every request evaluated by the policy, labelled by outcome, rule and backend), three alert policies on the existing email channel, and a seventh Grafana panel from the same metric. Thresholds (you accepted the proposal): **A** more than 5 WAF denies (rules 1000 and 1010) in 5 minutes; **B** more than 20 rate-limit denies (rule 1020) in 5 minutes; **C** denies above 5% of all requests for 10 minutes.
+- **Why one metric for everything:** the ratio alert (C) needs a numerator and a denominator from the same metric type, and the panel and the alerts then show the same numbers.
+- **Why alert C exists:** the main risk of enforcing a WAF is blocking real users. A sustained high share of denies is the symptom, and the alert text says how to go back to preview (`armor_enforce = false`, see D11).
+- **Why the Grafana panel uses Cloud Monitoring, not BigQuery:** BigQuery lags by minutes; the metric shows denies within about a minute.
+- **Result:** applied (4 added, then the panel as 1 in-place change). The metric counts matched my test traffic exactly (6 SQL injection, 6 XSS, 90 rate-limit denies). Alerts A and B opened 4 minutes after the traffic and closed on their own about 6 minutes later; during 13 minutes of traffic at about 50% denies, A opened again and **C opened** about 13 minutes after the start. All 7 dashboard panels return data. Evidence: `20-armor-monitoring.txt`.
+- **Mistakes on the way, kept on the record:**
+  1. The first alert filters used the log's resource type (`http_load_balancer`); Monitoring attaches the metric to `l7_lb_rule`. Found by reading the descriptor.
+  2. Two ratio-test runs "failed" because of **my own script** (a case-insensitive variable collision: `$b` overwrote `$B`), and I first wrongly blamed the network. The load balancer saw none of the failed requests, which was the clue.
+  3. I worried that the alerts would never close when no denies produce no data, and planned a fix (missing-data handling plus auto-close). You declined, and the data showed I was wrong: they closed by themselves in about 6 minutes. The code was returned to match what is live.
+- **Known limits:** alert emails were not confirmed in an inbox and the channel's verification status is blank; at the last check, A and C were still open and expected to close by themselves; thresholds are guesses for a demo, not tuned values; a single noisy client behind a shared IP can trigger A or B.
+- **Cost:** about $0. Alert policies are free until Google's new alerting charge on September 1, 2027; the metric has a handful of series. I have not verified how log-based metrics are billed.
+- **Rollback:** remove `armor-monitoring.tf` and apply `06-alerts`; revert panel 7 in the dashboard template and apply `05-observability`.

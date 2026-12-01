@@ -19,10 +19,11 @@ UID `sre-platform`). It is created entirely by Terraform
 | 4 | Requests per minute by cluster | BigQuery | `app_logs.stdout` |
 | 5 | CPU usage by namespace | Cloud Monitoring | `kubernetes.io/container/cpu/core_usage_time` |
 | 6 | Memory usage by namespace | Cloud Monitoring | `kubernetes.io/container/memory/used_bytes` |
+| 7 | Cloud Armor denied requests per minute, by rule | Cloud Monitoring | log-based metric `logging.googleapis.com/user/sre_armor_decisions` (see [evidence/20-armor-monitoring.txt](evidence/20-armor-monitoring.txt)) |
 
 A `Cluster` drop-down (All / gke-primary / gke-secondary) filters the BigQuery panels.
 
-Panels 3, 5 and 6 use Cloud Monitoring rather than BigQuery, because Kubernetes metrics are not log exports.
+Panels 3, 5 and 6 use Cloud Monitoring rather than BigQuery, because Kubernetes metrics are not log exports. Panel 7 also uses Cloud Monitoring so Cloud Armor denies show up within a minute (BigQuery lags by minutes); it is empty when nothing was denied.
 Panel 3 is a flat zero line when nothing restarts, which is the healthy result.
 
 ## How it is wired

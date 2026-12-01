@@ -186,6 +186,36 @@
           }
         }
       ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Cloud Armor denied requests per minute, by rule",
+      "description": "Requests blocked by the Cloud Armor policy, from the log-based metric sre_armor_decisions (rule 1000 = SQL injection, 1010 = cross-site scripting, 1020 = rate limit). Empty means nothing was blocked. See alerts in terraform/06-alerts.",
+      "gridPos": { "x": 0, "y": 27, "w": 24, "h": 9 },
+      "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "min": 0, "decimals": 0, "custom": { "drawStyle": "bars", "lineWidth": 1, "fillOpacity": 60 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${monitoring_uid}" },
+          "queryType": "timeSeriesList",
+          "aliasBy": "rule {{metric.label.rule}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": ["metric.type", "=", "logging.googleapis.com/user/sre_armor_decisions", "AND", "metric.label.outcome", "=", "DENY"],
+            "crossSeriesReducer": "REDUCE_SUM",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "alignmentPeriod": "60s",
+            "groupBys": ["metric.label.rule"],
+            "view": "FULL"
+          }
+        }
+      ]
     }
   ]
 }
