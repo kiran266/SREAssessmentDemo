@@ -19,7 +19,7 @@ $root = Join-Path $PSScriptRoot "..\terraform"
 $bucket = "$ProjectId-tfstate"
 $varFile = "-var-file=../terraform.tfvars"
 
-foreach ($layer in "05-observability", "04-lb", "03-workloads", "02-clusters", "01-foundation") {
+foreach ($layer in "07-security-demo", "06-alerts", "05-observability", "04-lb", "03-workloads", "02-clusters", "01-foundation") {
     Write-Host "=== destroying $layer"
     Push-Location (Join-Path $root $layer)
     try {

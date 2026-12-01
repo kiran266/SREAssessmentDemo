@@ -81,8 +81,8 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 
 ## What to say about the gaps (say it first)
 
-"Here is what I did not do, and why." Then read the "Not done" rows: no HTTPS or domain, no Cloud Armor, no Secret
-Manager (the apps have no secrets), no tracing or profiling instrumentation, no alert policies, public nodes, and the
+"Here is what I did not do, and why." Then read the "Not done" rows: no HTTPS or domain, no Cloud Armor, no tracing or
+profiling instrumentation, public nodes, the main apps do not use Secret Manager (only a demo workload does), and the
 full Terraform has not been re-run from a clean project. This builds trust; do not wait to be asked.
 
 ## Likely questions and answers
@@ -129,8 +129,9 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
     the load balancer includes network time. The high p95 and p99 come from the deliberate `/slow` endpoint.
 16. *Is the 5% error rate a problem?* No. The traffic includes intentional failures (`/error` and `/items/99`), and the
     queries show the failures are exactly those paths.
-17. *How would you alert on this?* Alert on the 5xx rate, restart count and the log export error count. I did not create
-    alert policies. That is a gap.
+17. *How would you alert on this?* Alert on the 5xx rate, restart count and the log export error count. I created exactly
+    those three alert policies (layer `06-alerts`) with an email channel. The 5xx threshold is 2%, which also fires during
+    load tests because the demo apps fail on purpose (decision D3).
 18. *How do your logs get to BigQuery?* Three Cloud Logging sinks with their own writer identities that have write access to
     only their own dataset. Tables are partitioned and expire after 14 days.
 
@@ -138,8 +139,9 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 
 19. *How is access controlled?* Nodes run as a least-privilege service account, containers run non-root with a read-only
     filesystem, the Kubernetes API is limited to one IP, and ingress is denied by default.
-20. *Is Workload Identity working?* It is configured for each app, but the apps never call Google APIs, so it has not been
-    exercised.
+20. *Is Workload Identity working?* Yes, for a demo workload. A Job in each cluster authenticated as `secrets-demo` with no key file, read one
+    secret (HTTP 200) and was refused another (403). The main apps are configured the same way but never call Google APIs.
+    Secrets are global, so the secondary can read them during a failover (decision D4).
 21. *What about the Grafana key?* Grafana Cloud is outside GCP, so it needs a key for a read-only service account. It is
     outside the repo and in a private state bucket, and I delete it at teardown. The organization blocked key creation, so
     I overrode that policy for this project only.
@@ -149,9 +151,9 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Sixteen logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Seventeen logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
-25. *What would you do with another day?* Alerts, HTTPS with a domain, Cloud Armor, private nodes, tracing, and a clean
+25. *What would you do with another day?* HTTPS with a domain, Cloud Armor, private nodes, tracing, and a clean
     rebuild test.
 26. *What does it cost?* About $5 to $6 per day by my estimate, mostly the two clusters. I have not compared it with the
     billing console.
@@ -168,5 +170,5 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 - Do not say it is production-ready.
 - Do not say the Terraform was tested from scratch.
 - Do not quote the cost as exact.
-- Do not claim Workload Identity, Secret Manager, Trace or Profiler were working.
+- Do not claim the main apps use Secret Manager, or that Trace or Profiler work. Secret Manager and Workload Identity are demonstrated by the demo workload only.
 - If you do not know, say "I do not know, but I would check X".

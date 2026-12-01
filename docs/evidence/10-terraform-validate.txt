@@ -1,0 +1,12 @@
+Terraform validate + drift check (read-only, plan -detailed-exitcode, lock disabled)
+Date: 2026-12-01, after baseline tag `baseline-working`
+
+Layer              init  validate  plan result                     exit
+00-bootstrap       ok    valid     No changes                      0
+01-foundation      ok    valid     No changes                      0
+02-clusters        ok    valid     No changes                      0
+03-workloads       ok    valid     No changes                      0
+04-lb              ok    valid     No changes                      0
+05-observability   ok    valid     No changes                      0
+
+Exit code 0 = live infrastructure matches the code in every layer (no drift).

@@ -27,7 +27,7 @@ Order matters: the load balancer and Kubernetes layers must go before the cluste
 .\scripts\teardown.ps1 -ProjectId <PROJECT_ID>
 ```
 
-It asks you to type the project ID, then destroys `05-observability`, `04-lb`, `03-workloads`, `02-clusters` and
+It asks you to type the project ID, then destroys `07-security-demo`, `06-alerts`, `05-observability`, `04-lb`, `03-workloads`, `02-clusters` and
 `01-foundation`, in that order. It is safe to re-run if a step fails. The state bucket (`00-bootstrap`) is kept; remove it
 last with `terraform destroy` in `terraform/00-bootstrap` if you want it gone too.
 

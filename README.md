@@ -13,7 +13,7 @@ The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProbl
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `http://136.82.131.17` (only while the environment is running). Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
 | Screenshot or export of Grafana dashboard | **Done.** 6 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 9 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 16 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 17 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -27,6 +27,7 @@ You do not need to deploy anything to review the results. Everything below was c
 | Cluster nodes, workloads, load balancer evidence | [docs/evidence/](docs/evidence) |
 | BigQuery schema, queries and results | [docs/bigquery.md](docs/bigquery.md) |
 | Grafana dashboard | [docs/grafana.md](docs/grafana.md) |
+| Why each choice was made (decision log) | [docs/decisions.md](docs/decisions.md) |
 | Failover test and HA/DR, security | [docs/security-ha-dr.md](docs/security-ha-dr.md) |
 | Issues encountered and the featured incident | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | Cost and teardown | [docs/cost-and-teardown.md](docs/cost-and-teardown.md) |
@@ -49,7 +50,7 @@ The environment costs about $5-6 per day while running (estimate; see the cost d
 ## Repository layout
 
 ```
-terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, modules/
+terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, 06-alerts, 07-security-demo, modules/
 apps/        app-a and app-b (FastAPI, Dockerfiles)
 observability/  bigquery/*.sql, grafana/dashboard.json(.tmpl), load-test/
 scripts/     build-push, apply-all, verify, run-queries, test-dashboard, failover-test, teardown
@@ -70,7 +71,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | IAM roles for Dev, Ops, SRE, CI/CD | Built, not verified | Roles are defined in code, but the member lists are empty so no bindings exist. The `cicd-deployer` service account exists. |
 | VPC with segregated subnets | Verified | `sre-vpc`: two GKE subnets and an `ops-subnet`, with pod and service ranges |
 | Central logging sinks | Verified | Three sinks to BigQuery |
-| Central Monitoring sink / alert policies | **Not done** | No alert policies were created |
+| Central Monitoring sink / alert policies | **Verified** | Three alert policies and an email channel (`06-alerts`); see [evidence/11-alerts.txt](docs/evidence/11-alerts.txt) |
 | Shared VPC | Documented only | Needs an organization-level network project |
 | Private Service Access | Not done | No private Google services are used |
 | Cloud NAT | Built, not deployed | `enable_nat` switch, off (nodes are public) |
@@ -92,7 +93,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 |---|---|---|
 | Two stateless apps, multiple pods, both clusters | Verified | 2 replicas of each app in each cluster |
 | ConfigMaps | Verified | |
-| Secrets via Secret Manager | **Not done** | The apps have no secrets; the API is enabled |
+| Secrets via Secret Manager | **Verified for a demo workload** | A pod in each cluster reads one secret with no key and is refused another. The main apps do not use it. See [evidence/12-secrets-workload-identity.txt](docs/evidence/12-secrets-workload-identity.txt) |
 | HPA | Verified | Observed scaling 2 to 3 pods and back under load |
 | App B uses Pub/Sub, Cloud SQL or Memorystore | Not done | App B is stateless without a backend |
 | Multi-cluster Ingress / Services | Documented only | A Terraform-built global LB with a NEG from each cluster is used instead; see [architecture.md](docs/architecture.md) |
@@ -133,8 +134,8 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 | Item | Status | Notes |
 |---|---|---|
-| Workload Identity | Built, not verified | Configured; the apps never call Google APIs |
-| Secret Manager | Not done | |
+| Workload Identity | **Verified for a demo workload** | Key-less secret access from both clusters; the main apps never call Google APIs |
+| Secret Manager | Verified for a demo workload | [evidence 12](docs/evidence/12-secrets-workload-identity.txt) |
 | Private GKE clusters | Not done | |
 | Cloud Armor, Binary Authorization | Not done | |
 | Least-privilege node identity, hardened containers, restricted API access | Verified | |
@@ -156,5 +157,5 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 - The clusters are zonal with one node each, so a zone failure takes that cluster down.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.
 - `apply-all.ps1` and `teardown.ps1` have not been run end to end.
-- Nothing is committed to git yet.
+- Git: a local baseline tag `baseline-working` exists; nothing is pushed to a remote yet.
 - Cost figures are estimates and were not compared against the billing console.

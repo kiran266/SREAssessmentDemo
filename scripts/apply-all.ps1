@@ -3,6 +3,8 @@
   Applies every Terraform layer in order, pausing for confirmation before each apply.
 .PARAMETER ProjectId
   GCP project ID.
+.PARAMETER AlertEmail
+  Address for the alert notifications (layer 06-alerts). Required.
 .PARAMETER AutoApprove
   Skip the confirmation prompts.
 .NOTES
@@ -11,6 +13,7 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$ProjectId,
+    [string]$AlertEmail = "",
     [switch]$AutoApprove
 )
 
@@ -20,6 +23,8 @@ Remove-Item Env:GOOGLE_APPLICATION_CREDENTIALS -ErrorAction SilentlyContinue
 $root = Join-Path $PSScriptRoot "..\terraform"
 $bucket = "$ProjectId-tfstate"
 $varFile = "-var-file=../terraform.tfvars"
+if (-not $AlertEmail) { throw "Pass -AlertEmail <address>; layer 06-alerts needs a notification address." }
+$env:TF_VAR_alert_email = $AlertEmail
 
 function Run($dir, $init) {
     Push-Location (Join-Path $root $dir)
@@ -53,7 +58,7 @@ foreach ($layer in "01-foundation", "02-clusters") {
 Write-Host "Building and pushing images"
 & (Join-Path $PSScriptRoot "build-push.ps1") -ProjectId $ProjectId
 
-foreach ($layer in "03-workloads", "04-lb") {
+foreach ($layer in "03-workloads", "04-lb", "06-alerts", "07-security-demo") {
     Run $layer @("-backend-config=bucket=$bucket", "-backend-config=prefix=$layer")
 }
 

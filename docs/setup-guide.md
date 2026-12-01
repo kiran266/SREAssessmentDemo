@@ -110,7 +110,7 @@ Every endpoint should be `HEALTHY` (there are 2 pods per cluster).
 
 See [grafana.md](grafana.md). In short: create a Grafana service account token (`~/.grafana/token.txt`), install the
 BigQuery plugin through the API, create the `grafana-reader` key (`~/.grafana/grafana-reader-key.json`), then apply
-`05-observability`.
+`05-observability`. Then apply `06-alerts` (alerts; set `TF_VAR_alert_email` or pass `-var alert_email=<address>`) and `07-security-demo` (Secret Manager and Workload Identity demo).
 
 If key creation is blocked by an organization policy and you hold `roles/orgpolicy.policyAdmin`, override it for this
 project only (and restore it at teardown):

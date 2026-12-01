@@ -1,0 +1,13 @@
+Alert policies (terraform/06-alerts), applied 2026-12-01
+
+Created via Terraform (4 resources, 0 changed, 0 destroyed). Verified through the Cloud Monitoring API:
+
+SRE: load balancer 5xx ratio above 2%        enabled=True  notification channels=1   (5xx / all requests > 2% for 5 min)
+SRE: container restarts above 3 in 10 min    enabled=True  notification channels=1   (app-a, app-b namespaces)
+SRE: log export to BigQuery failing          enabled=True  notification channels=1   (any sink export error)
+
+Notification channel: "SRE on-call email" (type email).
+
+Regression check after apply: scripts/verify.ps1 -> all 18 checks PASS (LB 200 on /, /a/, /b/, /a/call-b; both clusters healthy backends).
+
+Note: the load generator's deliberate errors (3-9%) exceed the 2% threshold, so the 5xx alert is expected to fire while load runs.

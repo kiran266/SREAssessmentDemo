@@ -63,7 +63,7 @@ automatically once its pods are healthy.
 
 | Control | Status | Notes |
 |---|---|---|
-| Workload Identity | Implemented, **not exercised** | Each app has its own Google service account (`app-a-runtime`, `app-b-runtime`) bound to a Kubernetes service account, with no key files. The apps do not call Google APIs, so the binding was never used in a request. |
+| Workload Identity | Implemented, **verified by a demo workload** | Each app has its own Google service account (`app-a-runtime`, `app-b-runtime`) bound to a Kubernetes service account, with no key files. The main apps do not call Google APIs, but the `secrets-demo` Job in **both** clusters authenticated as `secrets-demo@...` through the metadata server with no key file ([evidence 12](evidence/12-secrets-workload-identity.txt)). |
 | Least-privilege node identity | Implemented | Nodes run as `gke-nodes`, with only log writer, metric writer, monitoring viewer, resource metadata writer and Artifact Registry reader. |
 | Least-privilege roles for Dev, Ops, SRE, CI/CD | Implemented as code; **no real members** | Role sets are defined in `iam.tf`; the member lists are empty, so no bindings exist. `cicd-deployer` and `grafana-reader` exist. |
 | Container hardening | Implemented | Non-root user, read-only root filesystem, no privilege escalation, all capabilities dropped, seccomp default. |
@@ -71,11 +71,11 @@ automatically once its pods are healthy.
 | Kubernetes API access | Implemented | API restricted to one IP (`authorized_ip_cidr`). |
 | Shielded nodes | Implemented | Secure boot and integrity monitoring on. |
 | Grafana access | Implemented | A read-only service account. Its key is held outside the repo and in the Terraform state, and must be deleted at teardown. The org policy blocking key creation had to be overridden for this project. |
-| Secrets in Secret Manager | **Not implemented** | The API is enabled, but the apps have no secrets, so nothing reads from it. Config uses ConfigMaps only. |
+| Secrets in Secret Manager | **Implemented as a demo** | Layer `07-security-demo`: a pod in each cluster read `demo-api-key` (HTTP 200) and was refused `demo-forbidden` (HTTP 403), because `secretAccessor` is granted on one secret only. Secrets use automatic (multi-region) replication, so the secondary can read them during a regional failure. **The main apps do not use Secret Manager**; their config is in ConfigMaps. Real apps should read secrets at startup or cache them, so a Secret Manager blip is not an outage. See decision D4. |
 | Private cluster and Cloud NAT | **Not implemented** | Terraform switch exists (`enable_nat`); nodes are public. |
 | Cloud Armor (WAF) | **Not implemented** | Costs extra and was out of scope. |
 | Binary Authorization | **Not implemented** | |
-| TLS | **Not implemented** | No domain; the endpoint is HTTP only. |
+| Alerting | Implemented | Layer `06-alerts`: load balancer 5xx above 2% (5 min), container restarts above 3 in 10 min, log export errors; one email channel. See decision D3. | | No domain; the endpoint is HTTP only. |
 | Network policies, Pod Security Admission | **Not implemented** | |
 
 ### Things to clean up after the assessment
