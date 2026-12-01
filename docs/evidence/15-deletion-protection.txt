@@ -1,0 +1,11 @@
+Deletion protection (prevent_destroy), applied 2026-12-01
+
+Protected: google_dns_managed_zone.public (08-dns), google_compute_global_address.lb (04-lb), google_storage_bucket.tfstate (00-bootstrap)
+00-bootstrap also: state_force_destroy default true -> false (applied: 0 added, 1 changed, 0 destroyed; the bucket itself did not change).
+
+terraform plan -destroy in each layer is blocked with 'Instance cannot be destroyed ... lifecycle.prevent_destroy set'.
+Targeted destroy plan used by scripts/teardown.ps1 for 04-lb: 6 to destroy (2 backend services, forwarding rule, health check, target proxy, URL map); the static IP is not in the list.
+Drift check (plan -detailed-exitcode): 00-bootstrap 0, 04-lb 0, 08-dns 0.
+Regression: scripts/verify.ps1 -Domain sreassessment-demo.com -> all 21 checks PASS.
+
+Not run: an actual destroy. scripts/teardown.ps1 is still untested end to end.

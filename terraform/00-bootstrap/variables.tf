@@ -63,7 +63,7 @@ variable "labels" {
 
 # Bootstrap-only
 variable "state_force_destroy" {
-  description = "Allow terraform destroy to delete the state bucket even if it has objects."
+  description = "Allow terraform destroy to delete the state bucket even if it has objects. Off: the state is irreplaceable."
   type        = bool
-  default     = true
+  default     = false
 }

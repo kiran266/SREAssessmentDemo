@@ -9,6 +9,11 @@ resource "google_storage_bucket" "tfstate" {
   force_destroy               = var.state_force_destroy
   labels                      = var.labels
 
+  # Losing this bucket loses the state of every layer; versioning below is not a backup.
+  lifecycle {
+    prevent_destroy = true
+  }
+
   versioning {
     enabled = true
   }

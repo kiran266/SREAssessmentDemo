@@ -13,7 +13,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D5 | Plan, review, then apply for every change | Accepted |
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
-| D9 | Which other resources deserve deletion protection | Proposed |
+| D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
 | D6 | Repository access for the assessor | Open |
 
 ---
@@ -109,7 +109,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 
 ## D9. Which other resources deserve deletion protection
 
-- **Status:** Proposed. Only the DNS zone is protected today (D8). Nothing below has been changed.
+- **Status:** Accepted for the static IP and the state bucket (applied); the rest of the table is the documented production guidance. The DNS zone was protected under D8.
 - **Principle:** protect what is **hard or impossible to recreate**, or where recreation **breaks something outside Terraform** (a domain, a name server list, a customer's bookmarks). Do not protect what is cheap to rebuild, because protection also blocks intentional teardown.
 - **Current state in the code:** clusters have `deletion_protection = false`; the log datasets set `delete_contents_on_destroy = true`; the state bucket's `force_destroy` defaults to true (versioning is on).
 
@@ -125,5 +125,10 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | Cloud Domains registration | Not possible in Terraform here | It is not managed by Terraform. It already has a transfer lock and auto-renew. | Cancel manually |
 | Images in Artifact Registry, log sinks, alert policies, DNS A records, service accounts | No | Cheap to rebuild from code | None |
 
-- **Recommendation for this project:** add protection to the static IP and the state bucket only. Leave clusters, datasets and secrets unprotected because teardown is a deliberate part of the assessment, and document the production settings.
-- **Decision needed:** whether to change `04-lb` (a lifecycle-only edit; the plan should show no changes) and `00-bootstrap`.
+- **Decision:** protect the static IP and the state bucket only. Clusters, datasets and secrets stay unprotected because teardown is a deliberate part of the assessment; the production settings are the table above.
+- **What was changed:**
+  - `04-lb`: `prevent_destroy = true` on the static IP `sre-lb-ip`. Code only; the plan showed no changes.
+  - `00-bootstrap`: `prevent_destroy = true` on the state bucket, and the `state_force_destroy` default changed from true to false. The one in-place change that applied was that flag (a Terraform-side setting; the bucket itself did not change). My earlier "no changes" forecast was wrong on this point because of the `force_destroy` default.
+- **Tested:** a full `terraform plan -destroy` is blocked in `04-lb`, `00-bootstrap` and `08-dns` with "Instance cannot be destroyed". Drift check of those three layers is clean and `verify.ps1` passes 21 of 21.
+- **Teardown consequence:** `teardown.ps1` removes the rest of the load balancer by targeting each resource except the IP, and leaves the IP (a small idle charge, roughly the figure in `cost-and-teardown.md`). `-ReleaseProtected` lifts the protection for that run only and restores the file afterwards. The state bucket and DNS zone are never destroyed by the script.
+- **Bug found by testing before relying on it:** the targeted destroy failed with "Invalid target" because Windows PowerShell strips the quotes in addresses such as `app["app-a"]`. Fixed by escaping them; the retest listed 6 resources to destroy and not the IP. The destroy itself was never run, so `teardown.ps1` is still untested end to end.

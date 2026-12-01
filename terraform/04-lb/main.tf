@@ -29,6 +29,12 @@ resource "google_compute_global_address" "lb" {
   name         = "sre-lb-ip"
   address_type = "EXTERNAL"
   ip_version   = "IPV4"
+
+  # The DNS records and any certificate depend on this address. A recreated address would be a new IP,
+  # leaving the domain pointing nowhere. scripts/teardown.ps1 -ReleaseProtected lifts this on purpose.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Probes each pod endpoint on its serving port (8080); the firewall allows Google's probe ranges.

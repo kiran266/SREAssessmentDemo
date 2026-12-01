@@ -28,8 +28,11 @@ Order matters: the load balancer and Kubernetes layers must go before the cluste
 ```
 
 It asks you to type the project ID, then destroys `07-security-demo`, `06-alerts`, `05-observability`, `04-lb`, `03-workloads`, `02-clusters` and
-`01-foundation`, in that order. It is safe to re-run if a step fails. The state bucket (`00-bootstrap`) is kept; remove it
-last with `terraform destroy` in `terraform/00-bootstrap` if you want it gone too.
+`01-foundation`, in that order. It is safe to re-run if a step fails. Three resources are protected with `prevent_destroy` and are
+**kept**: the DNS zone, the load balancer's static IP (`sre-lb-ip`) and the state bucket (`00-bootstrap`). The script removes the DNS records and the rest of
+the load balancer, and leaves those three. To also release the static IP, add `-ReleaseProtected`. To remove the state bucket, edit
+`terraform/00-bootstrap/main.tf` (remove `prevent_destroy`) and run `terraform destroy -var-file=../terraform.tfvars -var state_force_destroy=true` there.
+An idle static IP is billed, so release it unless you need it.
 
 Things Terraform does **not** clean up:
 
