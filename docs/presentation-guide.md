@@ -64,7 +64,7 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 3. **GKE Standard, zonal, one small node each.** Cheapest option that still shows node pools. A zone failure takes that cluster down, and the other covers it.
 4. **HTTPS terminates at the load balancer.** The traffic from the load balancer to the pods is plain HTTP inside Google's network.
 5. **Public nodes with the API locked to one IP.** Avoids NAT cost and time. Private nodes are a Terraform switch, not deployed.
-6. **Three log datasets.** One bad source cannot block the others. This is what limited the damage in the incident.
+6. **Four log datasets.** One bad source cannot block the others. This is what limited the damage in the incident.
 7. **Metrics from Cloud Monitoring, logs from BigQuery.** Right tool per data type.
 8. **Layered Terraform.** Each layer has its own state and can be destroyed separately.
 

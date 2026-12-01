@@ -1,0 +1,123 @@
+﻿Evidence 22: network logging and central log bucket (Phase 2, decision D15)
+Captured 2026-12-01 23:08 UTC. Applied at about 22:38 UTC (6 added, 6 changed, 0 destroyed).
+
+== Subnets: flow log settings held by Google
+NAME: gke-primary-subnet
+REGION: us-central1
+ENABLE_FLOW_LOGS: True
+AGGREGATION_INTERVAL: INTERVAL_5_MIN
+FLOW_SAMPLING: 0.5
+METADATA: INCLUDE_ALL_METADATA
+
+NAME: ops-subnet
+REGION: us-central1
+ENABLE_FLOW_LOGS: True
+AGGREGATION_INTERVAL: INTERVAL_5_MIN
+FLOW_SAMPLING: 0.5
+METADATA: INCLUDE_ALL_METADATA
+
+NAME: gke-secondary-subnet
+REGION: us-east1
+ENABLE_FLOW_LOGS: True
+AGGREGATION_INTERVAL: INTERVAL_5_MIN
+FLOW_SAMPLING: 0.5
+METADATA: INCLUDE_ALL_METADATA
+
+== Firewall rules: logging enabled
+NAME: gke-gke-primary-602d1d8e-all
+ENABLE: False
+METADATA: 
+
+NAME: gke-gke-primary-602d1d8e-vms
+ENABLE: False
+METADATA: 
+
+NAME: gke-gke-secondary-d9931bfa-all
+ENABLE: False
+METADATA: 
+
+NAME: gke-gke-secondary-d9931bfa-vms
+ENABLE: False
+METADATA: 
+
+NAME: sre-allow-iap-ssh
+ENABLE: True
+METADATA: INCLUDE_ALL_METADATA
+
+NAME: sre-allow-internal
+ENABLE: True
+METADATA: INCLUDE_ALL_METADATA
+
+NAME: sre-allow-lb-health-checks
+ENABLE: True
+METADATA: INCLUDE_ALL_METADATA
+
+== Sinks
+NAME: app-logs-to-bigquery
+DESTINATION: app_logs
+FILTER: resource.type="k8s_container" AND resource.labels.namespace_name=~"^(app-a|app-b)$"
+
+NAME: central-logs-to-bucket
+DESTINATION: sre-central-logs
+FILTER: logName:"cloudaudit.googleapis.com" OR severity>=WARNING
+
+NAME: gke-logs-to-bigquery
+DESTINATION: gke_system_logs
+FILTER: resource.type=("k8s_cluster" OR "k8s_node" OR "k8s_pod" OR "k8s_control_plane_component") OR logName:"logs/events"
+
+NAME: lb-logs-to-bigquery
+DESTINATION: lb_logs
+FILTER: resource.type="http_load_balancer"
+
+NAME: network-logs-to-bigquery
+DESTINATION: network_logs
+FILTER: resource.type="gce_subnetwork" AND (logName:"vpc_flows" OR logName:"firewall")
+
+NAME: _Required
+DESTINATION: _Required
+FILTER: LOG_ID("cloudaudit.googleapis.com/activity") OR LOG_ID("externalaudit.googleapis.com/activity") OR LOG_ID("cloudaudit.googleapis.com/system_event") OR LOG_ID("externalaudit.googleapis.com/system_event") OR LOG_ID("cloudaudit.googleapis.com/access_transparency") OR LOG_ID("externalaudit.googleapis.com/access_transparency")
+
+NAME: _Default
+DESTINATION: _Default
+FILTER: NOT LOG_ID("cloudaudit.googleapis.com/activity") AND NOT LOG_ID("externalaudit.googleapis.com/activity") AND NOT LOG_ID("cloudaudit.googleapis.com/system_event") AND NOT LOG_ID("externalaudit.googleapis.com/system_event") AND NOT LOG_ID("cloudaudit.googleapis.com/access_transparency") AND NOT LOG_ID("externalaudit.googleapis.com/access_transparency")
+
+== Central bucket
+lifecycleState: ACTIVE
+name: projects/sre-assessment-516401-d6/locations/global/buckets/sre-central-logs
+retentionDays: 30
+Latest entries routed into it (WARNING and above):
+2026-12-01T23:07:55.987746Z	container.googleapis.com%2Fapiserver	WARNING
+2026-12-01T23:07:55.945357Z	container.googleapis.com%2Fapiserver	WARNING
+2026-12-01T23:07:55.417935Z	container.googleapis.com%2Fapiserver	WARNING
+Audit entries routed into it:
+2026-12-01T23:08:02.131831Z	io.k8s.coordination.v1.leases.update
+2026-12-01T23:08:01.865021Z	io.k8s.coordination.v1.leases.update
+
+== Query 11: firewall rule hits (network_logs)
++-----------------------------------------------------+-------------+-----------+-------------+------+------------------+
+|                    firewall_rule                    | disposition | dest_port |   region    | hits | distinct_sources |
++-----------------------------------------------------+-------------+-----------+-------------+------+------------------+
+| network:sre-vpc/firewall:sre-allow-lb-health-checks | ALLOWED     |    8080.0 | us-central1 | 2001 |               23 |
+| network:sre-vpc/firewall:sre-allow-lb-health-checks | ALLOWED     |    8080.0 | us-east1    | 1956 |                8 |
++-----------------------------------------------------+-------------+-----------+-------------+------+------------------+
+
+== Query 12: VPC flows by workload (network_logs)
++---------------+--------------------+-------------------------------------+---------------+--------+
+|    cluster    |      workload      |             source_type             | sampled_flows | bytes  |
++---------------+--------------------+-------------------------------------+---------------+--------+
+| gke-secondary | konnectivity-agent | inside the VPC                      |            12 | 117392 |
+| gke-secondary | NULL               | external                            |            11 |  48700 |
+| gke-secondary | NULL               | inside the VPC                      |             1 |  21976 |
+| gke-secondary | app-b              | google load balancer / health check |            14 |   4784 |
+| gke-secondary | app-a              | google load balancer / health check |            11 |   1472 |
+| gke-secondary | kube-dns           | inside the VPC                      |             1 |    700 |
++---------------+--------------------+-------------------------------------+---------------+--------+
+
+== Export errors in the last 2 hours (rows)
+n
+0
+
+== Notes
+- Flow logs were enabled at about 22:38 UTC. The first flow entry in Cloud Logging was timestamped 23:05:32 UTC, about 27 minutes later, although the aggregation interval is 5 minutes. Firewall log entries arrived within 3 minutes.
+- Flow counts are samples (50%), not totals. Only gke-secondary records had reached BigQuery at capture time.
+- Not deployed on purpose: Cloud NAT and Private Service Access (decision D15).

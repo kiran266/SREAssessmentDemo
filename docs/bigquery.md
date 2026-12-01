@@ -1,6 +1,6 @@
 # BigQuery log analysis
 
-Cloud Logging exports logs to BigQuery through three sinks defined in
+Cloud Logging exports logs to BigQuery through four BigQuery sinks (and a fifth sink to a central log bucket) defined in
 [terraform/01-foundation/logging.tf](../terraform/01-foundation/logging.tf). Every query below ran
 against the real exported data; the captured output is in
 [evidence/06-bigquery-query-results.txt](evidence/06-bigquery-query-results.txt).
@@ -12,10 +12,12 @@ against the real exported data; the captured output is in
 | `app_logs` | `app-logs-to-bigquery` | `k8s_container` logs in the `app-a` and `app-b` namespaces | `stdout`, `stderr` |
 | `gke_system_logs` | `gke-logs-to-bigquery` | cluster, node, pod, control-plane and event logs | `events`, `container_googleapis_com_apiserver`, `container_googleapis_com_scheduler`, and others |
 | `lb_logs` | `lb-logs-to-bigquery` | `http_load_balancer` request logs | `requests` |
+| `network_logs` | `network-logs-to-bigquery` | VPC flow logs (50% sampling, 5-minute aggregation) and firewall rule logs | `compute_googleapis_com_firewall`, `compute_googleapis_com_vpc_flows` |
 
 - Tables are partitioned (`use_partitioned_tables = true`) and expire after 14 days to limit storage cost.
 - Each sink has its own writer identity with `BigQuery Data Editor` on its dataset only.
-- Entries only appear for logs written after the sink exists, and the first rows take a few minutes to arrive.
+- Entries only appear for logs written after the sink exists, and the first rows take a few minutes to arrive. **VPC flow logs are much slower:** the first entry appeared about 27 minutes after flow logs were enabled, although the aggregation interval is 5 minutes ([evidence 22](evidence/22-network-logging.txt)).
+- Rules created by GKE itself (`gke-*-all`, `gke-*-vms`) are not managed by this Terraform and have firewall logging off, so `network_logs` holds only the three rules defined in `firewall.tf`.
 - Rows that fail to export land in `gke_system_logs.export_errors`. Check it after adding any new log source
   (see [troubleshooting.md](troubleshooting.md)).
 
@@ -67,6 +69,8 @@ after replacing the placeholder.
 | `06_per_cluster_comparison.sql` | Traffic, error rate and p95 per cluster (shows distribution and failover) |
 | `07_lb_status_by_backend.sql` | Load balancer status classes per backend |
 | `08_cloud_armor_decisions.sql` | What Cloud Armor decided for each request (preview and enforced), by rule and matched WAF signature |
+| `11_firewall_hits.sql` | Which firewall rule allowed or denied traffic, by port and region (health checks produced about 2,000 hits per region in the first 30 minutes) |
+| `12_vpc_flows_by_workload.sql` | Sampled VPC flow records into each GKE workload, by source type (load balancer, inside the VPC, external). Counts are 50% samples. |
 
 ## What the results showed
 

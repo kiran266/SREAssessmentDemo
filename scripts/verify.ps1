@@ -71,7 +71,8 @@ if ($Domain) {
 Check "BigQuery app_logs has rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.app_logs.stdout``"; if ([int]$n -gt 0) { "$n rows" } }
 Check "BigQuery lb_logs has rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.lb_logs.requests``"; if ([int]$n -gt 0) { "$n rows" } }
 Check "both clusters appear in app logs" { $n = Get-BqScalar "SELECT COUNT(DISTINCT jsonPayload.cluster) FROM ``$ProjectId.app_logs.stdout``"; if ([int]$n -ge 2) { "$n clusters" } }
-Check "three log sinks exist" { $n = (gcloud logging sinks list --project $ProjectId --format="value(name)" 2>$null | Where-Object { $_ -like "*-logs-to-bigquery" }).Count; if ($n -eq 3) { "3 sinks" } }
+Check "four BigQuery log sinks and the central bucket sink exist" { $names = @(gcloud logging sinks list --project $ProjectId --format="value(name)" 2>$null); $n = @($names | Where-Object { $_ -like "*-logs-to-bigquery" }).Count; if ($n -eq 4 -and ($names -contains "central-logs-to-bucket")) { "4 BigQuery sinks + central-logs-to-bucket" } }
+Check "BigQuery network_logs has firewall rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.network_logs.compute_googleapis_com_firewall``"; if ([int]$n -gt 0) { "$n rows" } }
 
 # Grafana
 if ($GrafanaUrl) {

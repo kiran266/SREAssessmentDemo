@@ -48,6 +48,12 @@ resource "google_compute_subnetwork" "gke" {
   ip_cidr_range            = each.value.cidr
   private_ip_google_access = true
 
+  log_config {
+    aggregation_interval = "INTERVAL_5_MIN"
+    flow_sampling        = 0.5
+    metadata             = "INCLUDE_ALL_METADATA"
+  }
+
   secondary_ip_range {
     range_name    = each.value.pods_name
     ip_cidr_range = each.value.pods_cidr
@@ -66,6 +72,12 @@ resource "google_compute_subnetwork" "ops" {
   network                  = google_compute_network.vpc.id
   ip_cidr_range            = local.ops_subnet_cidr
   private_ip_google_access = true
+
+  log_config {
+    aggregation_interval = "INTERVAL_5_MIN"
+    flow_sampling        = 0.5
+    metadata             = "INCLUDE_ALL_METADATA"
+  }
 }
 
 # Optional egress for private nodes.

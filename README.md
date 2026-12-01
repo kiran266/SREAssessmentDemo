@@ -12,7 +12,7 @@ The assessment brief is not included in this repository; the status table below 
 |---|---|---|
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/21-final-verification.txt](docs/evidence/21-final-verification.txt) (24 checks and 9 clean drift checks) |
 | Screenshot or export of Grafana dashboard | **Done.** 7 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
-| Sample BigQuery queries demonstrating log analysis | **Done.** 10 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
+| Sample BigQuery queries demonstrating log analysis | **Done.** 12 queries, each run against real data (including firewall hits and VPC flows by workload). | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
 | Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 34 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
@@ -72,12 +72,12 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Resource hierarchy (Folder, Project) | Documented only | The project sits under the organization; no folder was created |
 | IAM roles for Dev, Ops, SRE, CI/CD | **Verified** | One member per Dev, Ops and SRE role set is bound (9 bindings, live policy checked); only SRE can create or delete clusters. CI/CD is the `cicd-deployer` service account. Not tested by signing in as the Dev or Ops accounts. See [evidence/13-iam-members.txt](docs/evidence/13-iam-members.txt) |
 | VPC with segregated subnets | Verified | `sre-vpc`: two GKE subnets and an `ops-subnet`, with pod and service ranges |
-| Central logging sinks | Verified | Three sinks to BigQuery |
+| Central logging sinks | Verified | Four sinks to BigQuery (app, GKE system, load balancer, and network: VPC flow and firewall logs) and a central log bucket `sre-central-logs` (30 days) holding audit logs and WARNING+ entries. See decision D15. |
 | Central Monitoring sink / alert policies | **Verified** | Six alert policies and an email channel (`06-alerts`): three for the platform ([evidence 11](docs/evidence/11-alerts.txt)) and three for Cloud Armor denies, which were triggered and observed ([evidence 20](docs/evidence/20-armor-monitoring.txt)). Alert emails were not confirmed in an inbox. |
 | Shared VPC | Documented only | Needs an organization-level network project |
-| Private Service Access | Not done | No private Google services are used |
-| Cloud NAT | Built, not deployed | `enable_nat` switch, off (nodes are public) |
-| Firewall rules | Verified | Health checks, internal traffic and IAP-only SSH |
+| Private Service Access | Not done, on purpose | PSA only serves managed services such as Cloud SQL or Memorystore, and none are used. Private Google Access (the feature that lets nodes reach Google APIs privately) is on for all subnets. See [architecture](docs/architecture.md) and D15. |
+| Cloud NAT | Built, not deployed (decision D15) | `enable_nat` switch, off. Nodes are public and would not use it; private nodes would mean recreating both clusters. |
+| Firewall rules | Verified | Health checks, internal traffic and IAP-only SSH. All three rules log to Cloud Logging and BigQuery (`network_logs`). |
 
 ### 2. GKE clusters
 

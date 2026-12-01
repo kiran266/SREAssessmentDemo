@@ -28,7 +28,7 @@ Panel 3 is a flat zero line when nothing restarts, which is the healthy result.
 
 ## How it is wired
 
-1. The `grafana-reader` Google service account has read-only roles: BigQuery Data Viewer on the three log datasets,
+1. The `grafana-reader` Google service account has read-only roles: BigQuery Data Viewer on the four log datasets,
    BigQuery Job User and Monitoring Viewer on the project ([terraform/01-foundation/iam.tf](../terraform/01-foundation/iam.tf)).
 2. Grafana Cloud is outside GCP, so both data sources authenticate with a JSON key for that account. The key lives at
    `~/.grafana/grafana-reader-key.json`, outside the repository, and is also stored in the Terraform state (a private,

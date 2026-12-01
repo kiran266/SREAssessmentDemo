@@ -226,3 +226,23 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Weakest point found while writing it:** layer 00's own state is a local file with no backup. The recovery is a `terraform import` of the bucket, documented but not exercised.
 - **Stale claim fixed:** the HA table said the rolling update was "not tested". It was measured in D12 and is not zero-downtime.
 - **Not done:** no state copy job, no cross-region copy, no restore drill. Recovery figures marked as estimates were not timed.
+
+## D15. Network logging, a central log bucket, and what was left out (Private Service Access, Cloud NAT)
+- **Context:** The brief asks for VPC, firewall and ingress logs, centralized logging sinks, Private Service Access and Cloud NAT. Only load balancer and container logs were exported, and nothing recorded network traffic.
+- **Decision (added, in `01-foundation`):**
+  - VPC flow logs on all three subnets: 5-minute aggregation, 50% sampling, all metadata.
+  - Logging on the three firewall rules defined in `firewall.tf`.
+  - A fourth BigQuery dataset and sink, `network_logs`, added as one entry in the existing `log_exports` map.
+  - A central log bucket `sre-central-logs` (30 days) with a sink for audit logs and anything at WARNING or above. Routine container logs are not copied there, because routing one entry to several buckets can be billed more than once.
+- **Decision (left out, on purpose):**
+  - **Private Service Access:** it is a VPC peering for managed services that live in Google's network (Cloud SQL, Memorystore, AlloyDB). None are used. What lets nodes reach Google APIs privately is Private Google Access, which is already on for every subnet; the brief's wording blurs the two. Adding an unused peering would only tick a box, and it is awkward to delete.
+  - **Cloud NAT:** skipped at your decision. The nodes have public IPs and would not use it, and making them private means recreating both clusters, which is not additive. The `enable_nat` switch stays off.
+- **Result:** applied (6 added, 6 changed, 0 destroyed). All 8 other layers show no drift, and `verify.ps1` passes 25 of 25 (its sink check was rewritten for 4 BigQuery sinks plus the central one, and a `network_logs` row check was added). Firewall entries reached Logging within 3 minutes and BigQuery shortly after (about 4,000 hits in 30 minutes, all health checks). Entries reached the central bucket. No export errors appeared. Evidence 22.
+- **Surprise:** the first VPC flow entry appeared about **27 minutes** after the change, not the 5 minutes the interval suggests. I polled for it and was close to treating it as a failure before it arrived. At capture time only `gke-secondary` flow records were in BigQuery.
+- **Known limits:**
+  - Flow counts are 50% samples, not totals.
+  - The four firewall rules GKE created itself have logging off.
+  - Project-level sinks only; no organization-level aggregated sink.
+  - The central bucket's cost was not measured (volume is small and the first 50 GiB a month per project is free).
+  - If this layer is destroyed, the central log bucket enters Google's deletion wait and its name cannot be reused immediately.
+- **Rollback:** revert the `.tf` changes in `01-foundation` and apply. Nothing else depends on these resources, and no data is lost except the exported network logs.

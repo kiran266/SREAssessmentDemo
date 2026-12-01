@@ -19,6 +19,10 @@ resource "google_compute_firewall" "allow_health_checks" {
     protocol = "tcp"
     ports    = var.app_ports
   }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }
 
 resource "google_compute_firewall" "allow_internal" {
@@ -41,6 +45,10 @@ resource "google_compute_firewall" "allow_internal" {
   allow {
     protocol = "icmp"
   }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
 }
 
 resource "google_compute_firewall" "allow_iap_ssh" {
@@ -56,5 +64,9 @@ resource "google_compute_firewall" "allow_iap_ssh" {
   allow {
     protocol = "tcp"
     ports    = ["22"]
+  }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
   }
 }

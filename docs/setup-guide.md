@@ -64,7 +64,7 @@ Quote `-var-file` arguments in PowerShell: `'-var-file=../terraform.tfvars'`.
 | Layer | Command (from `terraform/<layer>`) | Takes | Check |
 |---|---|---|---|
 | `00-bootstrap` | `terraform init; terraform apply '-var-file=../terraform.tfvars'` | 1 min | Bucket `<project>-tfstate` exists |
-| `01-foundation` | `terraform init -backend-config="bucket=<project>-tfstate" -backend-config="prefix=01-foundation"; terraform apply '-var-file=../terraform.tfvars'` | 3-5 min | 46 resources: VPC, firewall, registry, IAM, 3 datasets, 3 sinks |
+| `01-foundation` | `terraform init -backend-config="bucket=<project>-tfstate" -backend-config="prefix=01-foundation"; terraform apply '-var-file=../terraform.tfvars'` | 3-5 min | 63 resources: VPC, firewall, registry, IAM, 4 datasets, 4 BigQuery sinks, central log bucket and sink |
 | `02-clusters` | same, `prefix=02-clusters` | 10-12 min | `gcloud container clusters list` shows two RUNNING clusters |
 
 If `01-foundation` fails once with "Service account service-...@gcp-sa-logging does not exist", wait a minute and

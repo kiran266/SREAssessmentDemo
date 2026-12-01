@@ -34,7 +34,7 @@ flowchart TB
     primary -->|stdout JSON logs| cl[Cloud Logging]
     secondary -->|stdout JSON logs| cl
     lb -->|request logs| cl
-    cl -->|"3 log sinks"| bq[("BigQuery<br/>app_logs, gke_system_logs, lb_logs")]
+    cl -->|"4 log sinks"| bq[("BigQuery<br/>app_logs, gke_system_logs, lb_logs, network_logs")]
     primary -->|metrics| cm[Cloud Monitoring]
     secondary -->|metrics| cm
     bq --> graf["Grafana Cloud dashboard<br/>(read-only service account)"]
@@ -69,7 +69,7 @@ The six steps from the problem statement, against what is actually deployed.
 | Standalone NEGs and a Terraform-built load balancer, not Multi-cluster Ingress | MCI is a product built for this, but it needs fleet setup and adds time. Standalone NEGs behind one backend service give the same routing and failover. | Not the product the problem statement names. Each Service must be annotated, and NEG names are fixed so Terraform can look them up. |
 | Plain HTTP between the load balancer and the pods | TLS ends at the load balancer, which is the usual setup and keeps the apps simple. | Traffic inside Google's network is not encrypted. A service mesh would add mTLS but costs more. |
 | Public nodes, API restricted to one IP (`authorized_ip_cidr`) | Avoids Cloud NAT cost and time. | Nodes have external IPs (inbound is still blocked by firewall rules). Private nodes and Cloud NAT are a Terraform switch (`enable_nat`), not deployed. |
-| Three log datasets, one per sink | One bad source cannot block another (see the incident in [troubleshooting.md](troubleshooting.md)). Schemas stay separate. | More datasets to manage. |
+| Four log datasets, one per BigQuery sink (plus one central log bucket) | One bad source cannot block another (see the incident in [troubleshooting.md](troubleshooting.md)). Schemas stay separate. | More datasets to manage. |
 | Kubernetes metrics from Cloud Monitoring, logs from BigQuery | Metrics are not log exports, so Cloud Monitoring is the right source for restarts, CPU and memory. | Two data sources in Grafana. |
 | Layered Terraform with remote state in GCS | Each layer applies and destroys on its own. The Kubernetes and Grafana providers need the clusters and Grafana to exist first. | Layers must be applied in order. |
 | Apps log one JSON line per request | One schema across both apps, queryable in BigQuery with no parsing. | Health probes are not logged, by design. |
@@ -86,8 +86,9 @@ README status table.
 | Zonal or regional GKE | **Zonal** Standard clusters, one per region | A regional cluster triples the node count per cluster (one per zone), which does not fit the trial quota or the budget. | A zone outage takes that cluster down. The second region is the redundancy, and was tested by failover. |
 | Zero-downtime rolling updates | `maxUnavailable: 0`, `maxSurge: 1`, PodDisruptionBudget, readiness probes, LB connection draining 300 s, 10 s `preStop` drain | These are the standard controls. | **Measured as not zero-downtime** (0.08% and 0.27% of probe requests failed). See [security-ha-dr.md](security-ha-dr.md) and decision D12. The next release is the first one with the drain on the old pods. |
 | Anthos Service Mesh, mTLS, canary traffic shaping | Not deployed. Canaries are done per cluster by tagging one cluster's image first (`image_tag_secondary`). | Mesh adds control-plane cost and capacity that two `e2-medium` nodes cannot spare. | Traffic between LB and pods is plain HTTP inside Google's network. No mesh tracing hooks; app-level OpenTelemetry is used instead. |
-| Shared VPC, Private Service Access | Single VPC in the one project; Private Service Access not configured | There is no host project, and no managed service needs a private connection (no Cloud SQL or Memorystore). | Recorded in [security-ha-dr.md](security-ha-dr.md). |
-| Cloud NAT for outbound egress | Not deployed; nodes have public IPs and inbound is blocked by firewall rules | Avoids NAT cost and gateway time. A Terraform switch exists (`enable_nat`). | Nodes can reach the internet directly. Private nodes were not tested. |
+| Shared VPC | Single VPC in the one project | There is no host project or separate networking team. | None for this build. |
+| Private Service Access (PSA) | **Not configured, deliberately.** Private Google Access is on for all three subnets. | PSA is a VPC peering to a Google-managed network. It is needed only for managed services that live there, such as Cloud SQL, Memorystore and AlloyDB. None are used (both apps are stateless). Reaching Google APIs (BigQuery, Secret Manager, Artifact Registry, Pub/Sub) from nodes without external IPs is Private Google Access, which is already enabled, so the brief's "Private Service Access for Google APIs" is met by that feature. | If App B later adds Cloud SQL or Redis, reserve a range, create the service networking connection, and set its deletion policy so teardown does not hang on the peering. |
+| Cloud NAT for outbound egress | Not deployed; nodes have public IPs and inbound is blocked by firewall rules | Avoids NAT cost and gateway time. A Terraform switch exists (`enable_nat`). | Nodes can reach the internet directly. Private nodes were not tested. **NAT was explicitly skipped in Phase 2** (decision D15): nodes have public IPs and would not use it, and making them private means recreating both clusters. |
 | Pub/Sub, Cloud SQL or Memorystore for App B | Not used; App B is stateless | The brief says "can use". Nothing in the assessment needs state. | See "State, backups and recovery" in [security-ha-dr.md](security-ha-dr.md). |
 | Resource hierarchy (Folder, Project) | Project sits directly under the organization; no folder yet | A folder adds no function to a single project. Whether the account may create one has not been checked. | Being checked as a separate step; this row is updated with the result. |
 ## Requirement coverage

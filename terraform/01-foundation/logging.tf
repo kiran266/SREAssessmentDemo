@@ -18,6 +18,11 @@ locals {
       description = "HTTP(S) load balancer request logs"
       filter      = "resource.type=\"http_load_balancer\""
     }
+    network = {
+      dataset_id  = "network_logs"
+      description = "VPC flow logs and firewall rule logs"
+      filter      = "resource.type=\"gce_subnetwork\" AND (logName:\"vpc_flows\" OR logName:\"firewall\")"
+    }
   }
 }
 
