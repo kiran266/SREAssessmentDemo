@@ -17,7 +17,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
 | D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Accepted (both phases applied) |
 | D11 | Cloud Armor WAF policy, preview first, then enforce all three rules | Accepted (enforcing) |
-| D12 | Cloud Trace with OpenTelemetry, canary on the secondary cluster first | Secondary done, primary pending |
+| D12 | Cloud Trace with OpenTelemetry, canary on the secondary cluster first | Accepted (both clusters rolled; follow-ups open) |
 
 ---
 
@@ -190,3 +190,12 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
   5. Then roll the primary (and the secondary again if the image changes), measured the same way.
 - **Costs and side effects:** the autoscaler's second secondary node costs a few cents an hour while it exists and should scale back down when idle; `v2` images add pennies of registry storage.
 - **Rollback:** set `image_tag_secondary` to `v1` and apply. The extra ConfigMap keys are ignored by v1.
+
+### D12 update: the primary was rolled (you chose "roll the primary now as it is, with measurement")
+- **Done:** both apps in the primary moved to `v2` with the `preStop` drain, one app at a time (two targeted applies) to keep the CPU squeeze small. The code defaults now match the live state (`image_tag = v2`, `image_tag_secondary = null`, `pre_stop_drain_seconds_primary = 10`) and the plan shows no changes. Evidence: `19-cloud-trace-primary-rollout.txt`.
+- **Measured result:** 7 of 2,568 requests failed (0.27%): five 5-second stalls and two 503s (`failed_to_connect_to_backend`, refused in 13 to 29 ms). None before 20:32:10 and none in the last 4 min 44 s. **Worse than the secondary canary (0.08%), and not zero.**
+- **Cause (strong for the 503s, plausible for the stalls):** the failures sit right next to old, hook-less pods being killed (the two 503s came within about a second of the last old app-b pod being killed). This is exactly the drain race the `preStop` hook is meant to close, but the old pods had no hook, so the first transition could not use it.
+- **The "one app at a time" tactic did not remove the CPU squeeze:** FailedScheduling, a scale-up and one preemption (app-a, by kube-dns) still happened. The first step had no failures; the second did.
+- **What I would do differently next time (not done):** shift traffic away from the cluster being rolled at the load balancer (capacity scaler 0 on its NEG) so users never see the transition; add a `startupProbe`; add node headroom first; and fix the exporter's resource regex so spans carry the cluster name. The new pods already have the drain hook, so the next rolling update has a better chance, but that is untested.
+- **Cost side effect:** both clusters now have 2 nodes (the autoscaler added them). They are not removed immediately; a few cents an hour per extra node.
+- **Honesty note for the presentation:** do not call this a zero-downtime rollout. Say it stayed available and that 0.1 to 0.3% of probe requests failed during the transition, with the cause identified.

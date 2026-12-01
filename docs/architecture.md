@@ -58,7 +58,7 @@ The six steps from the problem statement, against what is actually deployed.
 | 3. Routing to GKE | Cluster-specific NEGs, failover | Each Service has a `cloud.google.com/neg` annotation, so GKE creates a standalone NEG per cluster and the load balancer uses all four as backends. Failover is by health check (3 failed probes, 10 s apart). |
 | 4. Ingress controller | GKE Ingress or NGINX | **No separate ingress controller.** The load balancer sends traffic straight to pod IPs through the NEGs (container-native load balancing), so there is no extra hop. |
 | 5. Service to pods | ClusterIP or NodePort behind NEG, rolling updates | `ClusterIP` Service behind a NEG, 2 replicas per app per cluster, rolling update with `maxUnavailable: 0`, PodDisruptionBudget of 1. |
-| 6. Response | Latency, logs and traces collected | The same path in reverse. Request logs go to `lb_logs`, app logs to `app_logs`, metrics to Cloud Monitoring. Distributed traces go to Cloud Trace from the **secondary cluster only** for now (the apps are instrumented; the primary still runs the untraced v1 images). |
+| 6. Response | Latency, logs and traces collected | The same path in reverse. Request logs go to `lb_logs`, app logs to `app_logs`, metrics to Cloud Monitoring. Distributed traces go to Cloud Trace from both clusters (OpenTelemetry in both apps; 25% sampling). Spans do not yet carry the cluster name. |
 
 ## Design decisions
 

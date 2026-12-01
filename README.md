@@ -13,7 +13,7 @@ The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProbl
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
 | Screenshot or export of Grafana dashboard | **Done.** 6 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 10 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 28 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 30 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -119,7 +119,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Export to BigQuery (app and GKE logs) | Verified | |
 | Cloud Monitoring metrics (CPU, memory, restarts) | Verified | Used by three dashboard panels |
 | Grafana dashboard with at least 4 panels | Verified | 6 panels |
-| Cloud Trace | **Partly verified** | Both apps are instrumented (OpenTelemetry) and traces reach Cloud Trace with the app-a to app-b hop. Live in the **secondary cluster only**; the primary is still on the untraced v1 images. Spans do not yet carry the cluster name. See [evidence/18-cloud-trace-canary.txt](docs/evidence/18-cloud-trace-canary.txt) |
+| Cloud Trace | **Verified in both clusters** | Both apps are instrumented (OpenTelemetry) and traces reach Cloud Trace with the app-a to app-b hop. The rollout was measured: 2 of 2,454 requests failed on the secondary and 7 of 2,568 on the primary, so it was **not zero-downtime**. Spans do not yet carry the cluster name. See [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [evidence 19](docs/evidence/19-cloud-trace-primary-rollout.txt) |
 | Cloud Profiler | Not done | Same |
 | Error Reporting | Verified | Groups the apps' tracebacks automatically, with no code changes |
 | Prometheus, uptime checks, service mesh telemetry | Not done | Managed Prometheus is on at the cluster level, but nothing uses it |

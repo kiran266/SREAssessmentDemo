@@ -84,9 +84,9 @@ variable "use_spot_nodes" {
 
 # Workload-specific
 variable "image_tag" {
-  description = "Tag of the app images pushed by scripts/build-push.ps1."
+  description = "Tag of the app images pushed by scripts/build-push.ps1. v2 adds tracing (decision D12); v1 stays in the registry for rollback."
   type        = string
-  default     = "v1"
+  default     = "v2"
 }
 
 variable "replicas" {
@@ -108,9 +108,9 @@ variable "trace_sample_ratio" {
 }
 
 variable "image_tag_secondary" {
-  description = "Image tag for the secondary cluster only, to roll a new version there first (canary). Null = same as image_tag. Currently v2: the secondary runs the traced images while the primary is still on v1 (decision D12)."
+  description = "Image tag for the secondary cluster only, to roll a new version there first (canary). Null = same as image_tag."
   type        = string
-  default     = "v2"
+  default     = null
 }
 
 variable "pre_stop_drain_seconds" {
@@ -120,7 +120,7 @@ variable "pre_stop_drain_seconds" {
 }
 
 variable "pre_stop_drain_seconds_primary" {
-  description = "preStop drain for the primary cluster's pods. Kept at 0 until the primary is rolled, so the canary does not touch it."
+  description = "preStop drain for the primary cluster's pods (see modules/workloads). 0 disables it."
   type        = number
-  default     = 0
+  default     = 10
 }

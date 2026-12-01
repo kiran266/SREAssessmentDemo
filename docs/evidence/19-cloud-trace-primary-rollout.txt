@@ -1,0 +1,65 @@
+Cloud Trace: rollout of the PRIMARY cluster to v2, measured, 2026-12-01 (follows 18-cloud-trace-canary.txt)
+
+STATE AT THE END: both clusters run the v2 (traced) images with the 10-second preStop drain. Terraform matches the live state
+(03-workloads plan exit code 0; image_tag defaults to v2, pre_stop_drain_seconds_primary to 10, image_tag_secondary to null).
+scripts/verify.ps1 -Domain sreassessment-demo.com: all 24 checks PASS.
+
+--- Method
+  Probe pod INSIDE the primary (observability/load-test/rollout-probe.yaml): about 4 requests/s through the load balancer to /a/, /b/,
+  /a/call-b, 5 s timeout. The rollout was done ONE APP AT A TIME to keep the CPU squeeze small (two targeted applies):
+    step 1  app-a   20:30:20 to 20:31:29 UTC   (1 min 6 s)
+    step 2  app-b   20:32:00 to 20:34:09 UTC   (2 min 7 s)   (the first attempt at step 2 was refused with "Saved plan is stale",
+                                                              because step 1 had applied the shared ConfigMaps; nothing was applied
+                                                              by that attempt; the plan was redone and then applied)
+
+--- Result: 7 of 2,568 requests failed (0.27%)
+    baseline 20:30:10   ok=300   bad=0   served_by_primary=300
+    20:32:10  NON-200 code=000 /a/          (5 s timeout)
+    20:33:41  NON-200 code=000 /a/call-b    (5 s timeout)
+    20:33:47  NON-200 code=000 /a/call-b    (5 s timeout)
+    20:34:02  NON-200 code=503 /b/
+    20:34:03  NON-200 code=503 /b/
+    20:34:15  NON-200 code=000 /a/call-b    (5 s timeout)
+    20:34:26  NON-200 code=000 /b/          (5 s timeout)
+    SUMMARY ok=2561 bad=7 served_by_secondary=295 served_by_primary=2266 end=20:39:10
+  No failures before 20:32:10, and none in the last 4 min 44 s (about 1,150 requests). During the rollout the load balancer sent
+  295 requests to the secondary instead.
+  This is NOT zero failed requests, and it was worse than the secondary canary (2 of 2,454, 0.08%).
+
+--- Load balancer logs for the 7 (no other 5xx or odd statusDetails in the window; 404s from an outside crawler excluded)
+    20:32:05  status empty  client_disconnected_before_any_response  /a/       4.973 s
+    20:33:37  status empty  client_disconnected_before_any_response  /a/call-b 4.970 s
+    20:33:42  status empty  client_disconnected_before_any_response  /a/call-b 4.973 s
+    20:34:02  503           failed_to_connect_to_backend             /b/       0.029 s
+    20:34:03  503           failed_to_connect_to_backend             /b/       0.013 s
+    20:34:10  status empty  client_disconnected_before_any_response  /a/call-b 4.973 s
+    20:34:21  status empty  client_disconnected_before_any_response  /b/       4.973 s
+  The two 503s were refused in 13 to 29 ms: the load balancer picked an endpoint whose pod had already stopped listening.
+
+--- Correlation with pod events (UTC)
+    20:31:45  app-a-57bb597dd6-kd2b5 PREEMPTED by a higher-priority system pod        -> 20:32:05 /a/ stall (about 20 s later; weaker link)
+    20:33:35  old app-b pod 9fc4q killed                                             -> 20:33:37 and 20:33:42 /a/call-b stalls (it depends on app-b)
+    20:34:02  last old app-b pod wwksk killed                                        -> 20:34:02.6 and 20:34:03.3 the two 503s
+  Reading: the failures cluster around OLD (v1) pods being killed. Those pods have no preStop hook, so the load balancer kept sending
+  them traffic for a moment after they stopped listening. This matches the missing-drain hypothesis; it is strong evidence for the
+  503s and plausible for the stalls. It was not proven by removing the cause.
+  Also: FailedScheduling (Insufficient cpu) and TriggeredScaleUp at 20:30:53 to 20:30:55 and again at 20:31:45; the primary
+  node was at 88% CPU requests (831m of 940m), as the secondary's was. The autoscaler added a second node. Rolling one app at a time
+  did NOT avoid the squeeze, although the first step had no failures.
+
+--- Tracing in the primary
+  Both pods log: tracing enabled: exporter=gcp sample_ratio=0.25 (cluster gke-primary, version v2). preStop sleep 10 present.
+  Trace b2c3d4e5f6a708190000000000000000 read back from the Cloud Trace API (request sent inside the primary app-a pod):
+    GET /call-b  RPC_SERVER  parent=1 (header)            119.3 ms
+    GET          RPC_CLIENT  parent=/call-b server span    57.8 ms
+    GET /items   RPC_SERVER  parent=the client span (app-b) 1.9 ms
+  Spans still carry no cluster, pod or service name (known gap; needs the exporter's resource regex and a new image).
+
+--- After the rollout
+  Pod use (limits 250m CPU, 192 MiB): primary 5 to 6m and 52 to 59 MiB; secondary 6 to 8m and 51 to 58 MiB.
+  Both clusters have 2 nodes now (autoscaler); they are not removed immediately. Cost: a few cents an hour per extra node (estimate).
+  Temporary objects removed: the probe Job in both clusters and the saved plan files.
+
+--- Now in place for the NEXT rollout
+  Every pod now has the 10-second preStop drain, so the next rolling update will not kill hook-less pods. That is untested: the
+  measurements above are all for the v1 to v2 transition, where the old pods had no hook.
