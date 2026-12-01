@@ -11,7 +11,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D3 | Alerts: three signals, load balancer 5xx threshold 2%, email channel | Accepted |
 | D4 | Secret Manager + Workload Identity demo runs in both clusters | Accepted (built and verified) |
 | D5 | Plan, review, then apply for every change | Accepted |
-| D6 | Repository access for the assessor | Open (nothing pushed; decide before sharing) |
+| D6 | Repository access for the assessor | Decided: private repo plus collaborator; not pushed yet |
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
@@ -81,10 +81,13 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 
 ## D6. Repository access for the assessor
 
-- **Status:** Open. Nothing is pushed anywhere yet; the repository is local only.
-- **Options:** private repo with the assessor as a read-only collaborator; a zip of the repository; a public repo.
-- **Leaning:** private repo plus collaborator invite, zip as fallback. A public repo would expose the project ID, load balancer IP, Grafana URL and an email address (no secrets).
-- **To decide:** ask the assessor which they prefer. Push once, after the gap work is tagged `gaps-closed`.
+- **Status:** Decided: a **private** GitHub repository with the assessor added as a collaborator. Not pushed yet (see "Where it stands").
+- **Options considered:** private repo with a collaborator; a zip of the repository; a public repo.
+- **Decision and why:** private, because a public copy would expose the project ID, organization ID, load balancer IP, domain, Grafana URL, your admin IP and email address (no secrets), and because the repository contains the employer's assessment text. Anything published cannot be taken back.
+- **Correction to my first recommendation:** I suggested a *read-only* collaborator. On a repository owned by a personal account GitHub only allows **write** access for collaborators (read-only needs an organization-owned repository), so the assessor can push and change things. Remove them when the assessment ends.
+- **Audit done before deciding (current files and the full local history):** no private keys, tokens or API keys anywhere; tfvars, state and key files were never committed; the Dev and Ops addresses are not in the repository. Two findings: three saved plan files (`tfplan-a`, `tfplan-b`, `tfplan-full`) had been captured in local checkpoint snapshots because the old `.gitignore` covered only `tfplan` and `*.tfplan`, now fixed with `tfplan*`; and the problem statement file is tracked.
+- **Where it stands:** `kiran266/SREAssessment` already exists but is **public**, not empty (an "Initial commit", a branch and a pull request created by an assistant) and uses SHA-256 hashes, so it cannot receive this SHA-1 history. It was not touched. Needed: a new private, empty repository with default settings, then `git push origin main` and `git push origin baseline-working gaps-closed` (explicit refs only, never `--all` or `--mirror`, so the local `refs/agents/*` checkpoint snapshots stay local).
+- **Rules for any later push:** explicit refs only; verify privacy with `curl https://api.github.com/repos/<owner>/<repo>` (it must say `Not Found` when unauthenticated); redact the admin IP, organization ID and email first if the audience grows beyond the assessor.
 
 ## D7. Real Dev, Ops and SRE members, addresses kept out of git
 

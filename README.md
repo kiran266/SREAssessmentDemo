@@ -163,5 +163,5 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 - The clusters are zonal, so a zone failure takes that cluster down. Each started with one node; the autoscaler has added a second in both, and they are not removed immediately.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.
 - `apply-all.ps1` and `teardown.ps1` have not been run end to end.
-- Git: local tags `baseline-working` (before the gap work) and `gaps-closed` (after it) exist; nothing is pushed to a remote yet, so the assessor needs the repository shared (see decision D6).
+- Git: local tags `baseline-working` (before the gap work) and `gaps-closed` (after it) exist; nothing is pushed to a remote yet. The repository will be shared as a **private** GitHub repository with the assessor added as a collaborator (decision D6).
 - Cost figures are estimates and were not compared against the billing console.
