@@ -58,7 +58,7 @@ followed by `/32`. The file is gitignored. If your IP changes, update it and re-
 
 ## 4. Apply the layers in order
 
-Either run `scripts/apply-all.ps1 -ProjectId $PROJECT_ID` (asks before each apply), or run each layer by hand.
+Either run `scripts/apply-all.ps1 -ProjectId $PROJECT_ID -AlertEmail <address>` (asks before each apply), or run each layer by hand.
 Quote `-var-file` arguments in PowerShell: `'-var-file=../terraform.tfvars'`.
 
 | Layer | Command (from `terraform/<layer>`) | Takes | Check |
@@ -110,7 +110,7 @@ Every endpoint should be `HEALTHY` (there are 2 pods per cluster).
 
 See [grafana.md](grafana.md). In short: create a Grafana service account token (`~/.grafana/token.txt`), install the
 BigQuery plugin through the API, create the `grafana-reader` key (`~/.grafana/grafana-reader-key.json`), then apply
-`05-observability`. Then apply `06-alerts` (alerts; set `TF_VAR_alert_email` or pass `-var alert_email=<address>`) and `07-security-demo` (Secret Manager and Workload Identity demo).
+`05-observability`. Then apply `06-alerts` (alerts; set `TF_VAR_alert_email` or pass `-var alert_email=<address>`) and `07-security-demo` (Secret Manager and Workload Identity demo). `08-dns` follows `04-lb`; it **imports** the DNS zone that the Cloud Domains registration wizard creates, so register your domain first (console: Network Services, Cloud Domains, choose the default name servers) or remove the `import` block in `terraform/08-dns/main.tf` and let Terraform create the zone, then point the domain at it. The HTTPS certificate in `04-lb` stays in `PROVISIONING` until the domain resolves to the load balancer IP. Never run this path from scratch: it is documented, not tested.
 
 If key creation is blocked by an organization policy and you hold `roles/orgpolicy.policyAdmin`, override it for this
 project only (and restore it at teardown):

@@ -1,0 +1,39 @@
+Final verification, 2026-12-01 (after all gap work, before tagging gaps-closed)
+
+1. Terraform: validate and drift check of all nine layers (terraform plan -detailed-exitcode, lock disabled, read-only)
+   00-bootstrap      valid  plan exit 0  No changes
+   01-foundation     valid  plan exit 0  No changes
+   02-clusters       valid  plan exit 0  No changes
+   03-workloads      valid  plan exit 0  No changes
+   04-lb             valid  plan exit 0  No changes
+   05-observability  valid  plan exit 0  No changes
+   06-alerts         valid  plan exit 0  No changes
+   07-security-demo  valid  plan exit 0  No changes
+   08-dns            valid  plan exit 0  No changes
+   Exit code 0 everywhere: the live infrastructure matches the code. Resources in state: 01-foundation 57, 02-clusters 5,
+   03-workloads 42, 04-lb 17, 05-observability 4, 06-alerts 8, 07-security-demo 16, 08-dns 4.
+
+2. scripts/verify.ps1 -Domain sreassessment-demo.com -GrafanaUrl https://earnestspaghetti54.grafana.net: all 24 checks PASS
+   - both clusters: node Ready (2 nodes each, added by the autoscaler), app-a and app-b with 2 ready replicas, HPAs present
+   - load balancer IP exists; http://136.82.131.17 returns 200 on /, /a/, /b/, /a/call-b
+   - both clusters are healthy backends of app-a-backend (2 NEGs)
+   - sreassessment-demo.com and www resolve to the load balancer IP (public resolver); http://www... returns 301
+   - https://sreassessment-demo.com and https://www... return 200 with a verified certificate; certificate valid 90 more days
+   - BigQuery app_logs 50,856 rows, lb_logs 44,755 rows; both clusters in app logs; three log sinks
+   Grafana panel queries (7 of 7 OK): error rate (115 points), latency percentiles (115), pod restarts (741), requests per minute by
+   cluster (115), CPU (740), memory (740), Cloud Armor denied requests per minute by rule (3 series, 41 points).
+
+3. Alert incidents (Cloud Monitoring), as of 21:32 UTC, about 6 minutes after the last test traffic
+   OPEN    Cloud Armor denying more than 5% of requests for 10 min      opened 21:26:15
+   OPEN    Cloud Armor blocked more than 5 attacks in 5 min              opened 21:17:07
+   CLOSED  Cloud Armor blocked more than 5 attacks in 5 min              opened 20:53:57, closed 20:59:49
+   CLOSED  Cloud Armor rate limit denied more than 20 requests in 5 min  opened 20:53:57, closed 20:59:49
+   CLOSED  load balancer 5xx ratio above 2%                              opened 19:40:54, closed 19:43:37 (the failover and load tests earlier)
+   The two open ones were triggered on purpose by the test traffic and are expected to close on their own (the first pair took about
+   6 minutes). Not re-checked after this point.
+
+4. Repository: 127 tracked files, no state, plan, tfvars, key or token files committed (checked at every commit), the Dev and Ops member
+   addresses are only in the gitignored terraform.tfvars.
+
+5. What this does NOT show: a clean rebuild of the whole Terraform from an empty project; apply-all.ps1 and teardown.ps1 run end to end;
+   the alert emails arriving in an inbox; the Dev and Ops accounts being refused cluster changes by signing in as them.

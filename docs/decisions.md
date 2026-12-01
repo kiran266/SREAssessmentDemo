@@ -11,7 +11,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D3 | Alerts: three signals, load balancer 5xx threshold 2%, email channel | Accepted |
 | D4 | Secret Manager + Workload Identity demo runs in both clusters | Accepted (built and verified) |
 | D5 | Plan, review, then apply for every change | Accepted |
-| D6 | Repository access for the assessor | Open |
+| D6 | Repository access for the assessor | Open (nothing pushed; decide before sharing) |
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |

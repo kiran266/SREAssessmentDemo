@@ -10,7 +10,7 @@ The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProbl
 
 | Graded item | Result | Where to look |
 |---|---|---|
-| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
+| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/21-final-verification.txt](docs/evidence/21-final-verification.txt) (24 checks and 9 clean drift checks) |
 | Screenshot or export of Grafana dashboard | **Done.** 7 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 10 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
 | Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 34 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
@@ -39,22 +39,24 @@ Full steps are in [docs/setup-guide.md](docs/setup-guide.md). In short:
 ```powershell
 cd terraform; Copy-Item terraform.tfvars.example terraform.tfvars   # set project_id and your IP
 cd ..
-.\scripts\apply-all.ps1 -ProjectId <PROJECT_ID>        # layers 00-04, asks before each apply
+.\scripts\apply-all.ps1 -ProjectId <PROJECT_ID> -AlertEmail <you@example.com>   # layers 00-04 and 06-08, asks before each apply
 # then the Grafana layer: see docs/grafana.md
-.\scripts\verify.ps1 -ProjectId <PROJECT_ID> -GrafanaUrl https://<stack>.grafana.net
-.\scripts\teardown.ps1 -ProjectId <PROJECT_ID>         # when finished
+.\scripts\verify.ps1 -ProjectId <PROJECT_ID> -Domain <your-domain> -GrafanaUrl https://<stack>.grafana.net
+.\scripts\teardown.ps1 -ProjectId <PROJECT_ID>         # when finished (keeps the DNS zone, the static IP and the state bucket)
 ```
 
-The environment costs about $5-6 per day while running (estimate; see the cost document).
+**A clean rebuild needs a registered domain first.** Layer `08-dns` imports the DNS zone that the Cloud Domains registration wizard creates, so on an empty project it fails until you register a domain (or you remove the `import` block and let Terraform create the zone). This path has not been run from scratch.
+
+The environment cost about $5-6 per day in its original form (estimate), plus about $0.35 a day for Cloud Armor and a few cents an hour for each extra node the autoscaler adds (both clusters have two now), plus the domain (about $12 a year). None of this was compared with the billing console; see the cost document.
 
 ## Repository layout
 
 ```
 terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, 06-alerts, 07-security-demo, 08-dns, modules/
 apps/        app-a and app-b (FastAPI, Dockerfiles)
-observability/  bigquery/*.sql, grafana/dashboard.json(.tmpl), load-test/
+observability/  bigquery/*.sql, grafana/dashboard.json(.tmpl), load-test/ (load generator and rollout-probe.yaml)
 scripts/     build-push, apply-all, verify, run-queries, test-dashboard, failover-test, teardown
-docs/        architecture, setup-guide, bigquery, grafana, security-ha-dr, troubleshooting, cost-and-teardown, evidence/
+docs/        architecture, setup-guide, bigquery, grafana, security-ha-dr, decisions, troubleshooting, cost-and-teardown, presentation-guide, evidence/
 ```
 
 ## Status against the problem statement
@@ -120,7 +122,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Cloud Monitoring metrics (CPU, memory, restarts) | Verified | Used by three dashboard panels |
 | Grafana dashboard with at least 4 panels | Verified | 7 panels (the 7th shows Cloud Armor denies) |
 | Cloud Trace | **Verified in both clusters** | Both apps are instrumented (OpenTelemetry) and traces reach Cloud Trace with the app-a to app-b hop. The rollout was measured: 2 of 2,454 requests failed on the secondary and 7 of 2,568 on the primary, so it was **not zero-downtime**. Spans do not yet carry the cluster name. See [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [evidence 19](docs/evidence/19-cloud-trace-primary-rollout.txt) |
-| Cloud Profiler | Not done | Same |
+| Cloud Profiler | Not done | Not instrumented (the API is enabled and IAM granted) |
 | Error Reporting | Verified | Groups the apps' tracebacks automatically, with no code changes |
 | Prometheus, uptime checks, service mesh telemetry | Not done | Managed Prometheus is on at the cluster level, but nothing uses it |
 
@@ -146,7 +148,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 | Item | Status |
 |---|---|
-| Terraform for the whole setup | Verified layer by layer; **not re-run from a clean project** |
+| Terraform for the whole setup | Verified layer by layer, and all nine layers show no drift; **not re-run from a clean project** (layer 08 needs a registered domain first) |
 | Architecture diagram | Done |
 | Step-by-step setup instructions | Done (see the note in the guide) |
 | BigQuery schema and sample queries | Done |
@@ -154,10 +156,12 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 ## Known limitations
 
-- The raw IP (`http://136.82.131.17`) is still plain HTTP, because the certificate covers only the domain names. Cloud Armor enforces a per-IP limit of 600 requests a minute, so a load test above about 500 a minute from one IP gets 429s. Cloud Armor denies are monitored by three alerts and a dashboard panel (see the alert rows below). The alert emails were not confirmed in an inbox.
+- The raw IP (`http://136.82.131.17`) is still plain HTTP, because the certificate covers only the domain names. Cloud Armor enforces a per-IP limit of 600 requests a minute, so a load test above about 500 a minute from one IP gets 429s. Cloud Armor denies are monitored by three alerts and a dashboard panel (see the alert row in section 1). The alert emails were not confirmed in an inbox.
 - Nodes are public, with the Kubernetes API limited to one IP.
-- The clusters are zonal with one node each, so a zone failure takes that cluster down.
+- The Cloud Trace rollout was not zero-downtime: the probe saw 2 of 2,454 failed requests on the secondary and 7 of 2,568 on the primary (see [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [19](docs/evidence/19-cloud-trace-primary-rollout.txt)). Trace spans do not yet carry the cluster name.
+- The Dev and Ops IAM members were checked by role definition and the live policy, not by signing in as them.
+- The clusters are zonal, so a zone failure takes that cluster down. Each started with one node; the autoscaler has added a second in both, and they are not removed immediately.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.
 - `apply-all.ps1` and `teardown.ps1` have not been run end to end.
-- Git: a local baseline tag `baseline-working` exists; nothing is pushed to a remote yet.
+- Git: local tags `baseline-working` (before the gap work) and `gaps-closed` (after it) exist; nothing is pushed to a remote yet, so the assessor needs the repository shared (see decision D6).
 - Cost figures are estimates and were not compared against the billing console.
