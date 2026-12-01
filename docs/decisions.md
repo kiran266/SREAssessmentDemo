@@ -25,7 +25,7 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 ## D1. Commit and tag a baseline before any gap work
 
 - **Context:** Phases P1-P9 were verified live (18 checks pass) but nothing was in git. Closing the remaining gaps means touching a working environment.
-- **Decision:** Commit everything and tag it `baseline-working` (commit `449127b`).
+- **Decision:** Commit everything and tag it `baseline-working` (the tag is the reference; its commit hash changed once when the local planning documents were removed from the history).
 - **Why:** It gives an exact known-good point. `git checkout baseline-working` restores the code that produced the verified results, so any gap work can be abandoned without losing the working state.
 - **Alternatives rejected:** Keep working without a commit (no rollback). Commit without a tag (the point is hard to find later).
 - **Checks done first:** `.gitignore` excludes state, tfvars, keys and kubeconfig. A scan of the tracked files found no private keys, Grafana tokens or Google API keys.

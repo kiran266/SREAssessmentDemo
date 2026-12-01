@@ -7,6 +7,9 @@ crash.log
 crash.*.log
 *.tfplan
 tfplan*
+
+# The assessment brief and the planning documents are kept local, out of the shared repository
+SREAssessment*.md
 *.tfvars
 *.tfvars.json
 !*.tfvars.example

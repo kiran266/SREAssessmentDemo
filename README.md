@@ -4,7 +4,7 @@ A new GCP project with two GKE clusters in different regions, two stateless web 
 autoscaling) in both, one global load balancer for nearest-cluster routing and failover, and logs and metrics
 exported to BigQuery, Cloud Monitoring and a Grafana Cloud dashboard. Everything is built with Terraform.
 
-The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProblemStatement.md).
+The assessment brief is not included in this repository; the status table below follows its sections.
 
 ## The four graded items
 
