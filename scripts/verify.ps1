@@ -8,7 +8,8 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$ProjectId,
-    [string]$GrafanaUrl = ""
+    [string]$GrafanaUrl = "",
+    [string]$Domain = ""
 )
 
 $ErrorActionPreference = "Continue"
@@ -43,6 +44,13 @@ Check "both clusters are healthy LB backends" {
     if (@($s | Where-Object { $_ -match "HEALTHY" }).Count -ge 2) { "app-a-backend has healthy endpoints in 2 NEGs" }
 }
 
+# Domain (optional): resolves through a public resolver to the load balancer IP, and serves over HTTP by name
+if ($Domain) {
+    foreach ($fqdn in $Domain, "www.$Domain") {
+        Check "DNS: $fqdn resolves to the load balancer IP" { $r = (Resolve-DnsName $fqdn -Type A -Server 8.8.8.8 -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq "A" }).IPAddress; if ($r -contains $lbIp) { "$fqdn -> $lbIp" } }
+    }
+    Check "GET http://www.$Domain/a/ returns 200" { $code = curl.exe -s -o NUL -w "%{http_code}" --max-time 10 "http://www.$Domain/a/"; if ($code -eq "200") { "HTTP $code" } }
+}
 # Log export
 Check "BigQuery app_logs has rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.app_logs.stdout``"; if ([int]$n -gt 0) { "$n rows" } }
 Check "BigQuery lb_logs has rows" { $n = Get-BqScalar "SELECT COUNT(*) FROM ``$ProjectId.lb_logs.requests``"; if ([int]$n -gt 0) { "$n rows" } }

@@ -58,3 +58,9 @@ bq ls --project_id <PROJECT_ID>
 ```
 
 Then open **Billing, Reports** the next day and confirm charges have stopped.
+
+## Domain and DNS
+
+- The domain `sreassessment-demo.com` is registered in Cloud Domains for about $12 a year (one-year commitment, auto-renew on). It is **not** removed by `teardown.ps1`. Cancel it in the console (Network Services, Cloud Domains) if you no longer want it; an early cancellation can carry a fee.
+- The Cloud DNS zone costs about $0.20 a month and is protected with `prevent_destroy`, because a recreated zone can get different name servers. `teardown.ps1` removes only the two A records.
+- I have not verified whether deleting the project also removes the registration.

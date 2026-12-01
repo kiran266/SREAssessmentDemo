@@ -151,7 +151,7 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Seventeen logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Eighteen logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
 25. *What would you do with another day?* HTTPS with a domain, Cloud Armor, private nodes, tracing, and a clean
     rebuild test.

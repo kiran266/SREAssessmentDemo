@@ -12,6 +12,8 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D4 | Secret Manager + Workload Identity demo runs in both clusters | Accepted (built and verified) |
 | D5 | Plan, review, then apply for every change | Accepted |
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
+| D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
+| D9 | Which other resources deserve deletion protection | Proposed |
 | D6 | Repository access for the assessor | Open |
 
 ---
@@ -90,3 +92,38 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Not done, on purpose:** signing in as the Dev or Ops accounts to test denial (needs their credentials), and Policy Troubleshooter (its API is not enabled, and enabling it changes the project).
 - **Risks accepted:** the two members hold project-level roles with no expiry until teardown or removal. The org policy that restricts member domains did not block these addresses. Production would use groups, per-environment projects, and time-bound elevation for `container.admin` and `monitoring.admin`.
 - **Consequence:** these bindings are in `01-foundation` state, so they are removed when that layer is destroyed or the project is deleted. Remove the two accounts after the assessment if you keep the project.
+
+## D8. Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy
+
+- **Context:** The brief starts the traffic flow at DNS (customer hits `www.yourapp.com`, Cloud DNS maps it to the load balancer IP). We had only a raw IP, and a Google-managed HTTPS certificate needs a real domain.
+- **Decision:** Register `sreassessment-demo.com` through Cloud Domains ($12 a year, one-year commitment, auto-renew on). Layer `08-dns` imports the zone and adds A records for the apex and `www` pointing at the reserved static IP, read from the `04-lb` state.
+- **Why Cloud Domains:** Domain, zone and name servers are in one project, and the wizard set the name servers and DNSSEC itself. Alternatives were a domain already owned (none), another registrar (an extra manual name-server step), or a free name service (no real DNS control).
+- **Why import instead of create:** The registration wizard had already created the zone `sreassessment-demo-com` and pointed the domain at its name servers. Creating a second zone would have produced different name servers and left the domain pointing at an empty zone. The import changed only the description and two labels.
+- **Name choice:** `example.com` names cannot be registered (reserved), and `.dev` and `.app` endings are on the browser HSTS preload list, which forces HTTPS and would have made the HTTP-only endpoint unreachable by name.
+- **prevent_destroy on the zone:** Recreating a zone can assign different name servers, which would silently break the domain. A destroy of this layer now fails with "Instance cannot be destroyed" (tested with `plan -destroy`).
+- **Teardown consequence:** `teardown.ps1` removes only the two A records (so they do not point at a released IP) and keeps the zone and the registration. The domain is a yearly charge until cancelled in Cloud Domains. I have not verified whether deleting the project would remove the registration.
+- **Cost:** domain about $12 a year (already paid); Cloud DNS about $0.20 a month per zone plus about $0.40 per million queries.
+- **Checked:** the name resolves to the load balancer IP from Google's public resolver and from the zone's own name server; all four URLs return HTTP 200 by name; `verify.ps1 -Domain` passes 21 of 21 checks. Evidence: `14-dns.txt`.
+- **Bug found on the way:** the new DNS check in `verify.ps1` failed because the loop variable `$name` was shadowed by the `Check` function's own `$name` parameter. Renamed to `$fqdn`.
+- **Still open:** HTTPS. DNS is the prerequisite and is now in place.
+
+## D9. Which other resources deserve deletion protection
+
+- **Status:** Proposed. Only the DNS zone is protected today (D8). Nothing below has been changed.
+- **Principle:** protect what is **hard or impossible to recreate**, or where recreation **breaks something outside Terraform** (a domain, a name server list, a customer's bookmarks). Do not protect what is cheap to rebuild, because protection also blocks intentional teardown.
+- **Current state in the code:** clusters have `deletion_protection = false`; the log datasets set `delete_contents_on_destroy = true`; the state bucket's `force_destroy` defaults to true (versioning is on).
+
+| Resource | Protect? | Reasoning | Side effect on teardown |
+|---|---|---|---|
+| Static load balancer IP (`04-lb`) | **Yes** | The DNS records, any certificate and customer allow-lists depend on it. A recreated address is a new IP, so the domain points nowhere until DNS changes and caches expire. | Full teardown needs the flag removed first |
+| Terraform state bucket (`00-bootstrap`) | **Yes** (`prevent_destroy` and `force_destroy = false`) | Losing the state means Terraform forgets what it manages and may orphan or duplicate resources. Versioning helps but is not a backup. | Kept already by `teardown.ps1`; stricter flags make that deliberate |
+| Managed HTTPS certificate (item 3, not built) | No; use `create_before_destroy` instead | A replaced certificate can be pending for up to an hour. Protection would block needed changes; create-before-destroy avoids the outage. | None |
+| Log datasets in BigQuery | Production yes; here no | Logs are incident evidence and cannot be regenerated. Here they expire after 14 days and the load can be replayed. | Would need `delete_contents_on_destroy = false` and a flag change |
+| GKE clusters | Production yes (`deletion_protection = true`); here no | Deleting a cluster removes nodes and workloads; rebuild takes about 10 minutes. | Teardown would need a variable switch |
+| Real secrets in Secret Manager | Production yes | A deleted secret cannot be recovered. The demo secrets hold placeholders. | None here |
+| Project itself | Production yes (a lien) | A lien blocks project deletion. For an assessment you want to delete the project at the end. | Would block final cleanup |
+| Cloud Domains registration | Not possible in Terraform here | It is not managed by Terraform. It already has a transfer lock and auto-renew. | Cancel manually |
+| Images in Artifact Registry, log sinks, alert policies, DNS A records, service accounts | No | Cheap to rebuild from code | None |
+
+- **Recommendation for this project:** add protection to the static IP and the state bucket only. Leave clusters, datasets and secrets unprotected because teardown is a deliberate part of the assessment, and document the production settings.
+- **Decision needed:** whether to change `04-lb` (a lifecycle-only edit; the plan should show no changes) and `00-bootstrap`.

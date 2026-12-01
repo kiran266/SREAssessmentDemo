@@ -14,6 +14,8 @@ locals {
     "clouderrorreporting.googleapis.com",
     "cloudprofiler.googleapis.com",
     "storage.googleapis.com",
+    "domains.googleapis.com",
+    "dns.googleapis.com",
   ]
 }
 

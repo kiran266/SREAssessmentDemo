@@ -10,10 +10,10 @@ The assessment brief is in [SREAssessmentProblemStatement.md](SREAssessmentProbl
 
 | Graded item | Result | Where to look |
 |---|---|---|
-| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `http://136.82.131.17` (only while the environment is running). Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
+| Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `http://136.82.131.17`, also `http://www.sreassessment-demo.com` (only while the environment is running). Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/09-verify.txt](docs/evidence/09-verify.txt) |
 | Screenshot or export of Grafana dashboard | **Done.** 6 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 9 queries, each run against real data. | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 17 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 18 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -50,7 +50,7 @@ The environment costs about $5-6 per day while running (estimate; see the cost d
 ## Repository layout
 
 ```
-terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, 06-alerts, 07-security-demo, modules/
+terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, 06-alerts, 07-security-demo, 08-dns, modules/
 apps/        app-a and app-b (FastAPI, Dockerfiles)
 observability/  bigquery/*.sql, grafana/dashboard.json(.tmpl), load-test/
 scripts/     build-push, apply-all, verify, run-queries, test-dashboard, failover-test, teardown
@@ -85,7 +85,8 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | General-purpose node pool | Verified | 1 `e2-medium` node each, autoscaling 1-2 |
 | Separate system node pool | Not done | One pool only |
 | VPC-native, dedicated subnet per cluster | Verified | Alias IP secondary ranges |
-| Cloud DNS, internal load balancers | Not done | No domain; no east-west load balancer needed |
+| Cloud DNS | **Verified** (public zone) | Zone `sreassessment-demo-com` with DNSSEC on, managed in Terraform (`08-dns`). No private zone. See [evidence/14-dns.txt](docs/evidence/14-dns.txt) |
+| Internal load balancers | Not done | No east-west load balancer needed |
 
 ### 3. Application deployment
 
@@ -103,7 +104,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 | Item | Status | Notes |
 |---|---|---|
-| Cloud DNS, domain | Not done | HTTP on the load balancer's IP |
+| Cloud DNS, domain | **Verified** | `sreassessment-demo.com` and `www.` resolve to the load balancer IP and serve over HTTP. HTTPS is still pending. |
 | Global load balancer, URI routing, nearest-cluster | Verified | |
 | SSL termination at the edge | Not done | HTTP only |
 | Cloud Armor | Not done | |

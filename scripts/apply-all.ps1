@@ -58,7 +58,7 @@ foreach ($layer in "01-foundation", "02-clusters") {
 Write-Host "Building and pushing images"
 & (Join-Path $PSScriptRoot "build-push.ps1") -ProjectId $ProjectId
 
-foreach ($layer in "03-workloads", "04-lb", "06-alerts", "07-security-demo") {
+foreach ($layer in "03-workloads", "04-lb", "06-alerts", "07-security-demo", "08-dns") {
     Run $layer @("-backend-config=bucket=$bucket", "-backend-config=prefix=$layer")
 }
 

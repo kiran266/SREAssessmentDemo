@@ -1,0 +1,50 @@
+Cloud DNS + domain (terraform/08-dns), applied 2026-12-01
+
+Domain registration (Cloud Domains):
+sreassessment-demo.com	ACTIVE	2027-12-01T17:55:30Z
+name servers: ns-cloud-a1.googledomains.com;ns-cloud-a2.googledomains.com;ns-cloud-a3.googledomains.com;ns-cloud-a4.googledomains.com
+renewal: AUTOMATIC_RENEWAL
+
+Zone:
+dnsName: sreassessment-demo.com.
+dnssecConfig:
+  state: on
+name: sreassessment-demo-com
+visibility: public
+
+Records:
+NAME: sreassessment-demo.com.
+TYPE: A
+TTL: 300
+RRDATAS: 136.82.131.17
+
+NAME: sreassessment-demo.com.
+TYPE: NS
+TTL: 21600
+RRDATAS: ns-cloud-a1.googledomains.com.,ns-cloud-a2.googledomains.com.,ns-cloud-a3.googledomains.com.,ns-cloud-a4.googledomains.com.
+
+NAME: sreassessment-demo.com.
+TYPE: SOA
+TTL: 21600
+RRDATAS: ns-cloud-a1.googledomains.com. cloud-dns-hostmaster.google.com. 1 21600 3600 259200 300
+
+NAME: www.sreassessment-demo.com.
+TYPE: A
+TTL: 300
+RRDATAS: 136.82.131.17
+
+Resolution through Google public DNS (8.8.8.8):
+  sreassessment-demo.com -> 136.82.131.17
+  www.sreassessment-demo.com -> 136.82.131.17
+
+HTTP by name (status codes):
+  http://sreassessment-demo.com/ -> 200
+  http://www.sreassessment-demo.com/a/ -> 200
+  http://www.sreassessment-demo.com/b/ -> 200
+  http://www.sreassessment-demo.com/a/call-b -> 200
+
+prevent_destroy test (terraform plan -destroy in 08-dns; nothing was destroyed):
+  Error: Instance cannot be destroyed
+  Resource google_dns_managed_zone.public has lifecycle.prevent_destroy set,
+
+Regression: scripts/verify.ps1 -Domain sreassessment-demo.com -> all 21 checks PASS (18 original + 2 DNS + 1 HTTP by name).
