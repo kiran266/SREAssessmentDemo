@@ -29,6 +29,9 @@ TRACE_EXPORTER = os.getenv("TRACE_EXPORTER", "gcp")  # "console" is for local te
 GCP_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
 _trace_api = None  # set by setup_tracing() when tracing is active
 
+# Cloud Profiler is off unless PROFILER_ENABLED=true.
+PROFILER_ENABLED = os.getenv("PROFILER_ENABLED", "false").lower() == "true"
+
 ITEMS = [
     {"id": 1, "name": "widget", "price": 9.99},
     {"id": 2, "name": "gadget", "price": 19.5},
@@ -180,7 +183,8 @@ def setup_tracing(fastapi_app: FastAPI) -> None:
         else:
             from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
 
-            exporter = CloudTraceSpanExporter(project_id=GCP_PROJECT or None)
+            # resource_regex copies the matching resource attributes (cluster, pod, service) onto every span.
+            exporter = CloudTraceSpanExporter(project_id=GCP_PROJECT or None, resource_regex=r"^(k8s|service)\..*")
 
         resource = Resource.create(
             {
@@ -205,4 +209,18 @@ def setup_tracing(fastapi_app: FastAPI) -> None:
         log.warning(f"tracing setup failed, continuing without tracing: {exc}")
 
 
+def setup_profiler() -> None:
+    """Start the Cloud Profiler agent. Any failure is logged and the app keeps serving."""
+    if not PROFILER_ENABLED:
+        return
+    try:
+        import googlecloudprofiler
+
+        googlecloudprofiler.start(service=APP_NAME, service_version=VERSION, project_id=GCP_PROJECT or None)
+        log.info("profiler started")
+    except Exception as exc:  # profiling must never stop the app from serving
+        log.warning(f"profiler not started, continuing without it: {type(exc).__name__}: {exc}")
+
+
+setup_profiler()
 setup_tracing(app)

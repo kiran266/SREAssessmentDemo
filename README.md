@@ -13,7 +13,7 @@ The assessment brief is not included in this repository; the status table below 
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/21-final-verification.txt](docs/evidence/21-final-verification.txt) (24 checks and 9 clean drift checks) |
 | Screenshot or export of Grafana dashboard | **Done.** Four dashboards, 28 panels, all returning live data, with screenshots and JSON exports. The Platform Overview (7 panels) is the main one; the others cover cluster health and scaling, network and edge, and audit and control plane ([evidence 23](docs/evidence/23-dashboards.txt)). | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 12 queries, each run against real data (including firewall hits and VPC flows by workload). | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 37 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 41 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -96,7 +96,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 |---|---|---|
 | Two stateless apps, multiple pods, both clusters | Verified | 2 replicas of each app in each cluster |
 | ConfigMaps | Verified | |
-| Secrets via Secret Manager | **Verified for a demo workload** | A pod in each cluster reads one secret with no key and is refused another. The main apps do not use it. See [evidence/12-secrets-workload-identity.txt](docs/evidence/12-secrets-workload-identity.txt) |
+| Secrets via Secret Manager | **Verified, demo workload and App A** | A pod in each cluster reads one secret with no key and is refused another. App A (v3, both clusters) also reads `app-a-api-token` at startup through Workload Identity; `/config-check` reports status only (loaded, version 1, length 32). The value is read but nothing uses it, and App B does not use Secret Manager. See [evidence/12-secrets-workload-identity.txt](docs/evidence/12-secrets-workload-identity.txt) |
 | HPA | Verified | Observed scaling 2 to 3 pods and back under load |
 | App B uses Pub/Sub, Cloud SQL or Memorystore | Not done | App B is stateless without a backend |
 | Multi-cluster Ingress / Services | Documented only | A Terraform-built global LB with a NEG from each cluster is used instead; see [architecture.md](docs/architecture.md) |
@@ -124,8 +124,9 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Ingress, load balancer, firewall and VPC flow logs on dashboards | **Verified** | Network and edge dashboard; no client IPs are shown. Flow logs reach BigQuery slowly (the first entry took about 27 minutes). |
 | Audit and control-plane view | **Verified** | Audit and control plane dashboard; user addresses masked in the query |
 | Grafana dashboard with at least 4 panels | Verified | 28 panels over four dashboards (the Platform Overview alone has 7, the 7th showing Cloud Armor denies) |
-| Cloud Trace | **Verified in both clusters** | Both apps are instrumented (OpenTelemetry) and traces reach Cloud Trace with the app-a to app-b hop. The rollout was measured: 2 of 2,454 requests failed on the secondary and 7 of 2,568 on the primary, so it was **not zero-downtime**. Spans do not yet carry the cluster name. See [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [evidence 19](docs/evidence/19-cloud-trace-primary-rollout.txt) |
-| Cloud Profiler | Not done | Not instrumented (the API is enabled and IAM granted) |
+| Cloud Trace | **Verified in both clusters** | Both apps are instrumented (OpenTelemetry) and traces reach Cloud Trace with the app-a to app-b hop. Spans carry the cluster, pod, service and version (v3, [evidence 25](docs/evidence/25-v3-release.txt)). The v1 to v2 rollouts were measured at 2 of 2,454 and 7 of 2,568 failed requests, so they were **not zero-downtime**; the v2 to v3 rollouts failed 0 of 2,697 and 0 of 2,718, see below. See [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [evidence 19](docs/evidence/19-cloud-trace-primary-rollout.txt) |
+| Cloud Profiler | **Running, profiles not viewed** | The agent runs in both apps in both clusters (v3), and the project's Profiler API calls returned HTTP 200 (253 calls, 8 pods). Cloud Profiler has no list API, so I could not read a profile back; open Console, Profiler to see them ([evidence 25](docs/evidence/25-v3-release.txt)). |
+| Startup probe, zero-downtime rollout | **Measured, 2 rollouts** | v2 to v3 rolled with `maxUnavailable: 0`, the 10 s preStop drain and a new startupProbe: 0 of 2,697 (secondary) and 0 of 2,718 (primary) probe requests failed. One rollout per cluster, so about 0.11% is the 95% upper bound; this is not a guarantee. |
 | Error Reporting | Verified | Groups the apps' tracebacks automatically, with no code changes |
 | Prometheus, uptime checks, service mesh telemetry | Not done | Managed Prometheus is on at the cluster level, but nothing uses it |
 
@@ -140,7 +141,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 | Item | Status | Notes |
 |---|---|---|
-| Workload Identity | **Verified for a demo workload** | Key-less secret access from both clusters; the main apps never call Google APIs |
+| Workload Identity | **Verified, demo workload and App A** | Key-less secret access from both clusters; App A uses it to read one secret at startup |
 | Secret Manager | Verified for a demo workload | [evidence 12](docs/evidence/12-secrets-workload-identity.txt) |
 | Private GKE clusters | Not done | |
 | Cloud Armor | Verified, enforcing | [evidence 17](docs/evidence/17-cloud-armor.txt) |
@@ -161,7 +162,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 
 - The raw IP (`http://136.82.131.17`) is still plain HTTP, because the certificate covers only the domain names. Cloud Armor enforces a per-IP limit of 600 requests a minute, so a load test above about 500 a minute from one IP gets 429s. Cloud Armor denies are monitored by three alerts and a dashboard panel (see the alert row in section 1). The alert emails were not confirmed in an inbox.
 - Nodes are public, with the Kubernetes API limited to one IP.
-- The Cloud Trace rollout was not zero-downtime: the probe saw 2 of 2,454 failed requests on the secondary and 7 of 2,568 on the primary (see [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [19](docs/evidence/19-cloud-trace-primary-rollout.txt)). Trace spans do not yet carry the cluster name.
+- The v1 to v2 rollout was not zero-downtime: the probe saw 2 of 2,454 failed requests on the secondary and 7 of 2,568 on the primary (see [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [19](docs/evidence/19-cloud-trace-primary-rollout.txt)). The v2 to v3 rollouts failed none of about 2,700 requests each ([evidence 25](docs/evidence/25-v3-release.txt)), but that is one rollout per cluster, and during each the HPA briefly scaled app-a up because v3 starts with a CPU burst.
 - The Dev and Ops IAM members were checked by role definition and the live policy, not by signing in as them.
 - The clusters are zonal, so a zone failure takes that cluster down. Each started with one node; the autoscaler has added a second in both, and they are not removed immediately.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.

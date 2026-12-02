@@ -57,3 +57,8 @@ variable "pre_stop_drain_seconds" {
   type        = number
   default     = 0
 }
+variable "v3_features_enabled" {
+  description = "Turns on everything the v3 images need: a startupProbe, Cloud Profiler, and (App A) the Secret Manager secret name. Off = the pod spec stays as it was for v2."
+  type        = bool
+  default     = false
+}

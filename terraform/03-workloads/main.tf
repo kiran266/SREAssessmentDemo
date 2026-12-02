@@ -62,6 +62,7 @@ module "workloads_primary" {
   trace_sample_ratio = var.trace_sample_ratio
 
   pre_stop_drain_seconds = var.pre_stop_drain_seconds_primary
+  v3_features_enabled    = var.v3_features_enabled_primary
 
   depends_on = [google_service_account_iam_member.workload_identity]
 }
@@ -83,6 +84,7 @@ module "workloads_secondary" {
   trace_sample_ratio = var.trace_sample_ratio
 
   pre_stop_drain_seconds = var.pre_stop_drain_seconds
+  v3_features_enabled    = var.v3_features_enabled
 
   depends_on = [google_service_account_iam_member.workload_identity]
 }

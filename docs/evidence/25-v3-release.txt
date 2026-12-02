@@ -1,0 +1,74 @@
+﻿Evidence 25: v3 release, canary on gke-secondary then gke-primary (Phase 5, decision D18)
+Captured 2026-12-02 01:53 UTC.
+
+== What v3 adds
+1. Cloud Trace spans carry k8s.cluster.name, k8s.pod.name, service.name, service.version (CloudTraceSpanExporter resource_regex)
+2. startupProbe (GET /healthz, every 2 s, up to 30 failures = 60 s), behind a per-cluster Terraform switch
+3. Cloud Profiler agent in both apps (two-stage Docker build; google-cloud-profiler publishes no Python 3.12 wheel)
+4. App A reads secret app-a-api-token from Secret Manager at startup through Workload Identity; GET /config-check reports status only
+
+== Local tests before any apply (fake metadata and Secret Manager servers in containers)
+secret loads: serving, loaded=true version=3 length=16
+Secret Manager returns 403 with the secret text in the body: serving, loaded=false error='HTTPStatusError (HTTP 403)'; secret value in logs or any response: False
+metadata server unreachable: serving after about 1 s, error='ConnectError'
+secret not configured: configured=false
+span labels (exporter's _extract_resources): without resource_regex -> {} ; with -> service.name, service.version, k8s.cluster.name, k8s.pod.name
+memory under a 192m limit at 0.25 CPU: 34 MiB (tracing off), 37 MiB (tracing on), 54 MiB (tracing + profiler imported); startup 3.3 s vs 7.4 s with the profiler
+
+== Terraform
+07-security-demo: 2 added, 0 changed, 0 destroyed (secret app-a-api-token with NO version in Terraform, secretAccessor for app-a-runtime on that secret only)
+Secret version 1 added outside Terraform: random 32 characters generated locally, never printed (metadata below)
+NAME: 1
+STATE: enabled
+CREATED: 2026-12-02T01:24:42
+03-workloads canary (secondary only, -var image_tag_secondary=v3 -var v3_features_enabled=true): 0 added, 4 changed, 0 destroyed; rollout took 1m16s
+03-workloads primary (defaults changed to v3 and switches on): 0 added, 4 changed, 0 destroyed; rollout took about 1m27s
+
+== Rollout probe, secondary canary (in-cluster Job, about 4 requests/s to /a/, /b/, /a/call-b; apply started 01:26:11 UTC)
+probe start 01:25:23 base=https://www.sreassessment-demo.com for 600s
+01:26:36 progress ok=300 bad=0 served_by_secondary=300 served_by_primary=0
+01:27:48 progress ok=600 bad=0 served_by_secondary=596 served_by_primary=4
+01:28:52 progress ok=900 bad=0 served_by_secondary=894 served_by_primary=6
+01:29:58 progress ok=1200 bad=0 served_by_secondary=1158 served_by_primary=42
+01:31:03 progress ok=1500 bad=0 served_by_secondary=1448 served_by_primary=52
+01:32:06 progress ok=1800 bad=0 served_by_secondary=1736 served_by_primary=64
+01:33:14 progress ok=2100 bad=0 served_by_secondary=2033 served_by_primary=67
+01:34:18 progress ok=2400 bad=0 served_by_secondary=2333 served_by_primary=67
+SUMMARY ok=2697 bad=0 served_by_secondary=2630 served_by_primary=67 end=01:35:23
+
+== Rollout probe, primary (apply started 01:38:33 UTC)
+probe start 01:37:44 base=https://www.sreassessment-demo.com for 600s
+01:38:47 progress ok=300 bad=0 served_by_secondary=0 served_by_primary=300
+01:39:55 progress ok=600 bad=0 served_by_secondary=15 served_by_primary=585
+01:41:02 progress ok=900 bad=0 served_by_secondary=24 served_by_primary=876
+01:42:05 progress ok=1200 bad=0 served_by_secondary=38 served_by_primary=1162
+01:43:06 progress ok=1500 bad=0 served_by_secondary=48 served_by_primary=1452
+01:44:08 progress ok=1800 bad=0 served_by_secondary=65 served_by_primary=1735
+01:45:09 progress ok=2100 bad=0 served_by_secondary=76 served_by_primary=2024
+01:46:22 progress ok=2400 bad=0 served_by_secondary=76 served_by_primary=2324
+01:47:39 progress ok=2700 bad=0 served_by_secondary=78 served_by_primary=2622
+SUMMARY ok=2718 bad=0 served_by_secondary=78 served_by_primary=2640 end=01:47:44
+
+== Result: 2,697 of 2,697 and 2,718 of 2,718 requests returned HTTP 200 (0 failed). Previous v1 to v2 rollouts: 2 of 2,454 (secondary) and 7 of 2,568 (primary).
+== At 95% confidence, 0 failures in about 2,700 requests bounds the failure rate at roughly 0.11% (rule of three). One rollout each: this is not proof of zero-downtime.
+
+== Checks on the new pods
+/config-check (secondary): configured=true loaded=true version=1 length=32; (primary): configured=true loaded=true version=1 length=32 (matches the 32 characters written)
+Startup log lines on every pod: 'profiler started', 'tracing enabled: exporter=gcp sample_ratio=0.25'; app-a also 'secret loaded: version=1 length=32'
+Pods: all Ready, 0 restarts, v3 images; no unexpected WARNING/ERROR lines in the secondary pod logs
+Memory (kubectl top, limit 192Mi): 60 to 90 MiB on v3 pods; v2 pods in the primary before the rollout: 52 to 60 MiB
+Cloud Trace (v1 API, last 12 min after the primary rollout): app-a gke-primary v3 = 68 spans; app-b gke-primary v3 = 47; app-a gke-secondary v3 = 4; app-b gke-secondary v3 = 1; 2 spans without labels (older, from v2)
+Cloud Profiler API (consumed_api request_count, last 20 min): 8 series (one per pod), 253 calls, all HTTP 200
+
+== Not verified
+- Cloud Profiler has no list API. API calls returning 200 show the agents talk to it; whether profiles appear and are readable must be checked in Console, Profiler.
+- The secret value is read and held in memory but nothing uses it (decision D18).
+- Image size in the registry could not be read; local uncompressed size is about 420 MB for each app.
+
+== Side effect observed: HPA scale-up during each rollout
+app-a scaled 2 -> 3 (-> 4 in the secondary) while the new pods started, because v3 startup (Profiler import, about 8 s at 0.25 CPU) uses CPU against a 50m request. It scaled back down afterwards. app-b did not scale.
+(secondary events) 6m42s: SuccessfulRescale New size: 3 ; 6m27s: New size: 4 ; later: New size: 3 (below target)
+
+== After both rollouts
+scripts/verify.ps1: 25 PASS, 0 FAIL, all 28 dashboard panels returned data
+Drift check, layers 00 to 08: all plan exit 0 (no changes), with 03-workloads defaults now v3 and both v3 switches on

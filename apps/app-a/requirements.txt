@@ -7,3 +7,4 @@ opentelemetry-exporter-gcp-trace==1.15.0
 opentelemetry-propagator-gcp==1.15.0
 opentelemetry-instrumentation-fastapi==0.66b3
 opentelemetry-instrumentation-httpx==0.66b3
+google-cloud-profiler==4.1.0

@@ -288,3 +288,29 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Not done, on request:** the other governance items in the Phase 4 list (documenting the guardrails, folder-level IAM, an aggregated sink, Shared VPC) were left alone. The Shared VPC reasoning is already in `architecture.md`.
 - **Cost:** $0.
 - **Rollback:** move the project back to the organization (the same API call with the organization as destination), then delete the empty folder by hand.
+
+## D18. v3 release: span labels, startup probe, Cloud Profiler and a real secret read by App A
+- **Context:** Four gaps remained in the running apps: spans did not say which cluster they came from, there was no startup probe, Cloud Profiler was "not done", and the main apps did not use Secret Manager. The v1 to v2 rollouts had also not been zero-downtime (D12), so this release doubled as a second measurement.
+- **Decision:** One image tag, `v3`, for both apps, with everything new behind a per-cluster Terraform switch (`v3_features_enabled`, `v3_features_enabled_primary`) so the secondary could be the canary while the primary stayed untouched:
+  1. **Span labels:** `CloudTraceSpanExporter(resource_regex=r"^(k8s|service)\..*")`. The apps already set the resource attributes, but the exporter drops them unless this is given (proven offline: no labels without it).
+  2. **startupProbe:** GET `/healthz` every 2 s, up to 30 failures. Needed because v3 starts in about 8 s at 0.25 CPU (the Profiler import adds about 4 s).
+  3. **Cloud Profiler:** the agent starts in both apps; failure is logged and ignored. The package has no Python 3.12 wheel, so the images are built in two stages (issue 38).
+  4. **Secret read:** `07-security-demo` creates `app-a-api-token` with **no version in Terraform** (a value in Terraform would be in the state), and `secretAccessor` for `app-a-runtime` on that one secret. The value was added with `gcloud` (random 32 characters, written without a trailing newline, never printed). App A reads `versions/latest` at startup through the metadata server (Workload Identity, no key file), keeps it in memory, and exposes only status through `/config-check`. A failed read is logged without the response body and the app keeps serving.
+- **What the secret is and is not:** it is a real read through a real identity, but **nothing uses the value**. I chose status-only over having App A pass it to App B (App B would need to validate it, which is more change). Do not describe it as "used".
+- **Testing before any apply:** a fake metadata and Secret Manager server in containers: loads (version 3, length 16), 403 with the secret text in the body (no leak), metadata unreachable (serves after about 1 s), not configured. Memory at the 192 MiB limit: 54 MiB with tracing and the Profiler imported.
+- **Rollout and result:**
+  - Secondary canary (apply 01:26 UTC, in-cluster probe at about 4 requests/s): **0 of 2,697 failed.**
+  - Primary (apply 01:38 UTC): **0 of 2,718 failed.**
+  - Previous rollouts: 2 of 2,454 and 7 of 2,568. The earlier analysis blamed old pods without the `preStop` hook, nodes at 88% CPU requests and a kube-dns preemption. The old pods now had the hook and the nodes had headroom, which is consistent with that explanation but does **not** prove it.
+  - **This is one rollout per cluster.** At 95% confidence the failure rate is below about 0.11%. It is evidence, not a guarantee, so docs and the presentation do not say "zero-downtime".
+- **Checks:** all pods Ready with 0 restarts, secret loaded (version 1, length 32, matching what was written) in both clusters, span labels in Cloud Trace for both clusters and both apps, memory 60 to 90 MiB against 192, `verify.ps1` 25 of 25, drift check clean on all 9 layers (03-workloads defaults now v3 with both switches on, so code matches live). Evidence 25.
+- **Cloud Profiler: only half verified.** The project''s Profiler API calls were all HTTP 200 (253 calls from 8 pods), and every pod logged "profiler started". The Profiler API has no list call, so **I did not see a profile**; that needs Console, Profiler.
+- **Known limits:**
+  - The HPA scaled app-a up during each rollout (issue 40), not fixed.
+  - Image size in the registry was not measured (about 420 MB uncompressed locally).
+  - After a clean rebuild the secret has no version, so App A reports `loaded: false` until someone adds one and restarts the pods (setup guide).
+  - `build-push.ps1` defaulted to tag v1 although the deployed default was v2, then v3. Fixed (issue 41) but not yet proven by a rebuild.
+  - Sampling is still 25%, so 7 of 8 requests have no trace.
+- **Mistakes on the way, kept on the record:** I redirected `build-push.ps1` output and hit a known trap (issue 39); I first wrote a test that failed because a file already existed and ran the previous test again; my first registry size lookup returned 0 and I reported it as unmeasured rather than guessing.
+- **Cost:** about $0. Profiler is free, one Secret Manager secret with one version is inside the free tier, and extra pods during rollouts last minutes.
+- **Rollback:** set `image_tag` to `v2` (kept in the registry) and both `v3_features_enabled` variables to false, then apply `03-workloads`. The secret can stay.

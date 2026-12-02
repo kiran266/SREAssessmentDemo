@@ -84,9 +84,9 @@ variable "use_spot_nodes" {
 
 # Workload-specific
 variable "image_tag" {
-  description = "Tag of the app images pushed by scripts/build-push.ps1. v2 adds tracing (decision D12); v1 stays in the registry for rollback."
+  description = "Tag of the app images pushed by scripts/build-push.ps1. v2 adds tracing (D12), v3 adds span labels, Profiler and the App A secret (D18). v2 and v1 stay in the registry for rollback."
   type        = string
-  default     = "v2"
+  default     = "v3"
 }
 
 variable "replicas" {
@@ -123,4 +123,16 @@ variable "pre_stop_drain_seconds_primary" {
   description = "preStop drain for the primary cluster's pods (see modules/workloads). 0 disables it."
   type        = number
   default     = 10
+}
+# v3 release (decision D18). Per cluster, so the secondary can be the canary.
+variable "v3_features_enabled" {
+  description = "v3 pod settings (startupProbe, Profiler, App A secret) for the secondary cluster. Must be on whenever the images are v3."
+  type        = bool
+  default     = true
+}
+
+variable "v3_features_enabled_primary" {
+  description = "v3 pod settings (startupProbe, Profiler, App A secret) for the primary cluster. Must be on whenever the images are v3."
+  type        = bool
+  default     = true
 }

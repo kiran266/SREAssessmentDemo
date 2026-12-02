@@ -81,8 +81,7 @@ If time is short, cut the Terraform walkthrough to two minutes and skip the Graf
 
 ## What to say about the gaps (say it first)
 
-"Here is what I did not do, and why." Then read the "Not done" rows: no cluster name on trace spans yet, no
-profiling, public nodes, the main apps do not use Secret Manager (only a demo workload does), and the
+"Here is what I did not do, and why." Then read the "Not done" rows: Cloud Profiler runs but I have not viewed a profile, public nodes, App A reads a secret but nothing uses it (App B uses none), the zero-downtime result is one rollout per cluster, and the
 full Terraform has not been re-run from a clean project. This builds trust; do not wait to be asked.
 
 ## Likely questions and answers
@@ -151,7 +150,7 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Thirty-seven logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Forty-one logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
 25. *What would you do with another day?* Add cluster labels to trace spans, give the nodes headroom and shift traffic away before rollouts, private nodes, and a clean
     rebuild test.
@@ -172,5 +171,5 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 - Do not say it is production-ready.
 - Do not say the Terraform was tested from scratch.
 - Do not quote the cost as exact.
-- Do not claim the main apps use Secret Manager, or that Trace or Profiler work. Secret Manager and Workload Identity are demonstrated by the demo workload only.
+- Do not say the secret is "used": App A reads it at startup and reports only its length. Do not say a Profiler profile was viewed (only API calls were confirmed). Do not say rollouts are zero-downtime: the last two dropped nothing, one rollout per cluster, and the one before them dropped about 0.1 to 0.3%.
 - If you do not know, say "I do not know, but I would check X".

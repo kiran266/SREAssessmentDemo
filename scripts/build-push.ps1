@@ -6,12 +6,12 @@
 .PARAMETER Region
   Artifact Registry region (default us-central1).
 .PARAMETER Tag
-  Image tag (default v1).
+  Image tag (default v3, the tag the 03-workloads layer deploys by default).
 #>
 param(
     [Parameter(Mandatory = $true)][string]$ProjectId,
     [string]$Region = "us-central1",
-    [string]$Tag = "v1"
+    [string]$Tag = "v3"
 )
 
 $ErrorActionPreference = "Stop"

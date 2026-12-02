@@ -100,10 +100,10 @@ kubectl --context secondary get nodes
 ## 5. Build and push the images
 
 ```powershell
-.\scripts\build-push.ps1 -ProjectId $PROJECT_ID
+.\scripts\build-push.ps1 -ProjectId $PROJECT_ID   # default tag v3, matching 03-workloads
 ```
 
-Both `app-a:v1` and `app-b:v1` must exist in Artifact Registry before the workloads layer, or the pods will sit in
+Both `app-a:v3` and `app-b:v3` must exist in Artifact Registry before the workloads layer, or the pods will sit in
 `ImagePullBackOff`.
 
 ## 6. Workloads and load balancer
@@ -126,7 +126,7 @@ Every endpoint should be `HEALTHY` (there are 2 pods per cluster).
 
 See [grafana.md](grafana.md). In short: create a Grafana service account token (`~/.grafana/token.txt`), install the
 BigQuery plugin through the API, create the `grafana-reader` key (`~/.grafana/grafana-reader-key.json`), then apply
-`05-observability`. Then apply `06-alerts` (alerts; set `TF_VAR_alert_email` or pass `-var alert_email=<address>`) and `07-security-demo` (Secret Manager and Workload Identity demo). `08-dns` follows `04-lb`; it **imports** the DNS zone that the Cloud Domains registration wizard creates, so register your domain first (console: Network Services, Cloud Domains, choose the default name servers) or remove the `import` block in `terraform/08-dns/main.tf` and let Terraform create the zone, then point the domain at it. The HTTPS certificate in `04-lb` stays in `PROVISIONING` until the domain resolves to the load balancer IP. Never run this path from scratch: it is documented, not tested.
+`05-observability`. Then apply `06-alerts` (alerts; set `TF_VAR_alert_email` or pass `-var alert_email=<address>`) and `07-security-demo` (Secret Manager and Workload Identity demo, and App A's secret `app-a-api-token`). **Add the secret value afterwards** (the Terraform deliberately holds none) with the `app_a_token_add_version_command` output, then restart App A so it reads it: `kubectl --context primary -n app-a rollout restart deploy/app-a` and the same for `secondary`. Until then `/config-check` shows `loaded: false` and the app runs normally. `08-dns` follows `04-lb`; it **imports** the DNS zone that the Cloud Domains registration wizard creates, so register your domain first (console: Network Services, Cloud Domains, choose the default name servers) or remove the `import` block in `terraform/08-dns/main.tf` and let Terraform create the zone, then point the domain at it. The HTTPS certificate in `04-lb` stays in `PROVISIONING` until the domain resolves to the load balancer IP. Never run this path from scratch: it is documented, not tested.
 
 If key creation is blocked by an organization policy and you hold `roles/orgpolicy.policyAdmin`, override it for this
 project only (and restore it at teardown):

@@ -58,6 +58,15 @@ resource "kubernetes_config_map_v1" "app" {
       TRACE_SAMPLE_RATIO   = tostring(var.trace_sample_ratio)
       GOOGLE_CLOUD_PROJECT = var.project_id
     } : {},
+    # v3 settings. Images before v3 ignore the keys, but the startup probe below is not harmless to old pods,
+    # so everything v3 sits behind one switch that can be turned on one cluster at a time.
+    var.v3_features_enabled ? merge(
+      {
+        PROFILER_ENABLED     = "true"
+        GOOGLE_CLOUD_PROJECT = var.project_id
+      },
+      each.key == "app-a" ? { APP_SECRET_NAME = "projects/${var.project_id}/secrets/app-a-api-token" } : {},
+    ) : {},
     each.value.extra_env,
   )
 }
@@ -135,6 +144,20 @@ resource "kubernetes_deployment_v1" "app" {
             limits = {
               cpu    = "250m"
               memory = "192Mi"
+            }
+          }
+
+          # v3 starts in about 8 s at 0.25 CPU (the Profiler agent adds about 4 s), so the liveness probe must not
+          # run until the app is up. Failure threshold 30 x period 2 s allows up to 60 s.
+          dynamic "startup_probe" {
+            for_each = var.v3_features_enabled ? [1] : []
+            content {
+              http_get {
+                path = "/healthz"
+                port = 8080
+              }
+              period_seconds    = 2
+              failure_threshold = 30
             }
           }
 

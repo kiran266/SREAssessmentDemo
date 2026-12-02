@@ -4,6 +4,7 @@ Logs one JSON line per request to stdout. Cloud Logging reads the `severity` fie
 and the fields below become columns in the BigQuery log export.
 """
 
+import base64
 import json
 import logging
 import os
@@ -30,6 +31,19 @@ TRACE_SAMPLE_RATIO = float(os.getenv("TRACE_SAMPLE_RATIO", "0.25"))
 TRACE_EXPORTER = os.getenv("TRACE_EXPORTER", "gcp")  # "console" is for local tests only
 GCP_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
 _trace_api = None  # set by setup_tracing() when tracing is active
+
+# Cloud Profiler is off unless PROFILER_ENABLED=true.
+PROFILER_ENABLED = os.getenv("PROFILER_ENABLED", "false").lower() == "true"
+
+# Secret Manager: the secret's full resource name, e.g. projects/<project>/secrets/<name>. Empty = not used.
+# The two URL variables exist only so the loading code can be tested against a local fake server.
+APP_SECRET_NAME = os.getenv("APP_SECRET_NAME", "")
+METADATA_TOKEN_URL = os.getenv(
+    "METADATA_TOKEN_URL", "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+)
+SECRET_MANAGER_URL = os.getenv("SECRET_MANAGER_URL", "https://secretmanager.googleapis.com/v1")
+_secret_value = None  # held in memory only; never logged or returned by any endpoint
+_secret_status = {"configured": bool(APP_SECRET_NAME), "loaded": False, "version": None, "length": None, "error": None}
 
 
 class JsonFormatter(logging.Formatter):
@@ -143,6 +157,12 @@ def cpu(ms: int = 300):
     return {**info(), "burned_ms": min(ms, 5000)}
 
 
+@app.get("/config-check")
+def config_check():
+    """Reports whether the Secret Manager value was read at startup. Never returns the value itself."""
+    return {**info(), "secret": _secret_status}
+
+
 @app.get("/call-b")
 async def call_b():
     """Call App B so a trace can show the hop between the two services."""
@@ -178,7 +198,8 @@ def setup_tracing(fastapi_app: FastAPI) -> None:
         else:
             from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
 
-            exporter = CloudTraceSpanExporter(project_id=GCP_PROJECT or None)
+            # resource_regex copies the matching resource attributes (cluster, pod, service) onto every span.
+            exporter = CloudTraceSpanExporter(project_id=GCP_PROJECT or None, resource_regex=r"^(k8s|service)\..*")
 
         resource = Resource.create(
             {
@@ -204,4 +225,47 @@ def setup_tracing(fastapi_app: FastAPI) -> None:
         log.warning(f"tracing setup failed, continuing without tracing: {exc}")
 
 
+def load_secret() -> None:
+    """Read the latest version of the configured secret through Workload Identity (no key file).
+
+    Any failure is logged without the response body and the app keeps serving, so a Secret Manager
+    problem at startup is not an outage.
+    """
+    global _secret_value
+    if not APP_SECRET_NAME:
+        return
+    try:
+        with httpx.Client(timeout=httpx.Timeout(3.0)) as client:
+            token = client.get(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"}).json()["access_token"]
+            resp = client.get(
+                f"{SECRET_MANAGER_URL}/{APP_SECRET_NAME}/versions/latest:access",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        resp.raise_for_status()
+        body = resp.json()
+        _secret_value = base64.b64decode(body["payload"]["data"]).decode("utf-8")
+        _secret_status.update(loaded=True, version=body["name"].split("/")[-1], length=len(_secret_value), error=None)
+        log.info(f"secret loaded: version={_secret_status['version']} length={_secret_status['length']}")
+    except Exception as exc:  # never include the response body or token in the log
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        _secret_status.update(loaded=False, error=f"{type(exc).__name__}" + (f" (HTTP {status})" if status else ""))
+        log.warning(f"secret not loaded, continuing without it: {_secret_status['error']}")
+
+
+def setup_profiler() -> None:
+    """Start the Cloud Profiler agent. Any failure is logged and the app keeps serving."""
+    if not PROFILER_ENABLED:
+        return
+    try:
+        import googlecloudprofiler
+
+        googlecloudprofiler.start(service=APP_NAME, service_version=VERSION, project_id=GCP_PROJECT or None)
+        log.info("profiler started")
+    except Exception as exc:  # profiling must never stop the app from serving
+        log.warning(f"profiler not started, continuing without it: {type(exc).__name__}: {exc}")
+
+
+# Secret loading runs before tracing is switched on, so its calls are not traced.
+load_secret()
+setup_profiler()
 setup_tracing(app)
