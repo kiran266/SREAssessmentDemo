@@ -11,11 +11,11 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 | D3 | Alerts: three signals, load balancer 5xx threshold 2%, email channel | Accepted |
 | D4 | Secret Manager + Workload Identity demo runs in both clusters | Accepted (built and verified) |
 | D5 | Plan, review, then apply for every change | Accepted |
-| D6 | Repository access for the assessor | Decided: private repo plus collaborator; not pushed yet |
+| D6 | Repository access for the assessor | Superseded by D19 |
 | D7 | Real Dev, Ops and SRE members, addresses kept out of git | Accepted |
 | D8 | Register a domain in Cloud Domains; manage its zone in Terraform with prevent_destroy | Accepted |
 | D9 | Which other resources deserve deletion protection | Accepted (static IP and state bucket applied) |
-| D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Accepted (both phases applied) |
+| D10 | HTTPS with a managed certificate; redirect only the domain names, in two phases | Original domain-only redirect superseded by D20 |
 | D11 | Cloud Armor WAF policy, preview first, then enforce all three rules | Accepted (enforcing) |
 | D12 | Cloud Trace with OpenTelemetry, canary on the secondary cluster first | Accepted (both clusters rolled; follow-ups open) |
 | D13 | Monitor Cloud Armor denies: one log-based metric, three alerts, one dashboard panel | Accepted |
@@ -81,12 +81,12 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 
 ## D6. Repository access for the assessor
 
-- **Status:** Decided: a **private** GitHub repository with the assessor added as a collaborator. Not pushed yet (see "Where it stands").
+- **Status:** Superseded by D19. The details below record the decision and repository state at the time; see D19 for current access and publication status.
 - **Options considered:** private repo with a collaborator; a zip of the repository; a public repo.
 - **Decision and why:** private, because a public copy would expose the project ID, organization ID, load balancer IP, domain, Grafana URL, your admin IP and email address (no secrets), and because the repository contains the employer's assessment text. Anything published cannot be taken back.
 - **Correction to my first recommendation:** I suggested a *read-only* collaborator. On a repository owned by a personal account GitHub only allows **write** access for collaborators (read-only needs an organization-owned repository), so the assessor can push and change things. Remove them when the assessment ends.
 - **Audit done before deciding (current files and the full local history):** no private keys, tokens or API keys anywhere; tfvars, state and key files were never committed; the Dev and Ops addresses are not in the repository. Two findings: three saved plan files (`tfplan-a`, `tfplan-b`, `tfplan-full`) had been captured in local checkpoint snapshots because the old `.gitignore` covered only `tfplan` and `*.tfplan`, now fixed with `tfplan*`; and the problem statement file is tracked.
-- **Where it stands:** `kiran266/SREAssessment` already exists but is **public**, not empty (an "Initial commit", a branch and a pull request created by an assistant) and uses SHA-256 hashes, so it cannot receive this SHA-1 history. It was not touched. Needed: a new private, empty repository with default settings, then `git push origin main` and `git push origin baseline-working gaps-closed` (explicit refs only, never `--all` or `--mirror`, so the local `refs/agents/*` checkpoint snapshots stay local).
+- **Where it stood when this decision was recorded:** `kiran266/SREAssessment` already existed but was **public**, not empty (an "Initial commit", a branch and a pull request created by an assistant) and used SHA-256 hashes, so it could not receive this SHA-1 history. It was not touched. At that time, a new private, empty repository was still needed.
 - **Rules for any later push:** explicit refs only; verify privacy with `curl https://api.github.com/repos/<owner>/<repo>` (it must say `Not Found` when unauthenticated); redact the admin IP, organization ID and email first if the audience grows beyond the assessor.
 
 ## D7. Real Dev, Ops and SRE members, addresses kept out of git
@@ -314,3 +314,21 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Mistakes on the way, kept on the record:** I redirected `build-push.ps1` output and hit a known trap (issue 39); I first wrote a test that failed because a file already existed and ran the previous test again; my first registry size lookup returned 0 and I reported it as unmeasured rather than guessing.
 - **Cost:** about $0. Profiler is free, one Secret Manager secret with one version is inside the free tier, and extra pods during rollouts last minutes.
 - **Rollback:** set `image_tag` to `v2` (kept in the registry) and both `v3_features_enabled` variables to false, then apply `03-workloads`. The secret can stay.
+
+## D19. Current repository publication and assessor access
+
+- **Status:** Current as of this documentation review.
+- **Where it stands:** `kiran266/SREAssessmentDemo` is **public**. An unauthenticated GitHub API request returned HTTP 200 and reported `private: false`. Local `main` and `origin/main` both point to `a435677`; the remote branch was verified. Only `main` was pushed; the local tags and `refs/agents/*` were not pushed.
+- **Assessor access:** The assessor can clone the public repository without a collaborator invitation.
+- **Visibility consequence:** Public access exposes the pushed Git history and its contents, not only the current files. The privacy considerations recorded in D6 therefore apply to the currently published repository.
+- **Verification:** `git rev-parse HEAD`, `git rev-parse origin/main`, and `git ls-remote --heads origin main` returned the same commit, `a435677f016df5e7f96252c4d012620be1934537`.
+
+## D20. Redirect every public HTTP request to canonical HTTPS
+
+- **Status:** Configuration and read-only plan reviewed; Terraform apply is pending separate approval.
+- **Context:** D10 redirected HTTP requests for the apex and `www` hostnames, but requests sent to the load balancer IP or any other host still reached app-a over plaintext HTTP.
+- **Decision:** Keep the port-80 listener only as a redirect. Its URL map redirects every host to `https://www.sreassessment-demo.com`, preserves path and query, and never selects an application backend. HTTPS continues using the existing application URL map and certificate.
+- **Reason:** The certificate does not cover the raw IP, so redirecting to a fixed canonical hostname avoids sending clients to an HTTPS URL with an invalid IP certificate. Removing port 80 entirely was rejected because the redirect supports old HTTP links and users who type an HTTP URL.
+- **Security boundary:** The redirect secures the application URL after the client follows it; it does not encrypt the initial HTTP request or protect it from interception. TLS from the load balancer to pods remains out of scope.
+- **Verification required before apply:** Terraform plan must show only the expected change to the HTTP redirect URL map. After apply and propagation, verify raw IP, apex, `www`, and an unexpected host all return a redirect to the canonical HTTPS host with path/query retained; verify HTTPS endpoints still return 200 with a valid certificate; confirm no public HTTP request returns app content.
+- **Rollback:** Restore the prior HTTP URL map only if required. Because redirects may be cached, rollback should be treated as an exceptional recovery action.
