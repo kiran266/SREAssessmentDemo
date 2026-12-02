@@ -271,3 +271,20 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
   - There are no alerts on node health, HPA or firewall drops; only the dashboards.
 - **Cost:** about $0 for Grafana (free tier) plus a small BigQuery scan, 31 MB per refresh while a dashboard is open.
 - **Rollback:** remove `dashboards.tf` and the links block in `dashboard.json.tmpl`, then apply `05-observability`.
+
+## D17. Resource hierarchy: an SRE-Assessment folder between the organization and the project
+- **Context:** The brief lists "Resource hierarchy (Folder, Project)". The project sat directly under the organization, with no folder. The architecture doc said it was unchecked whether the account could create one.
+- **What I found first (read-only):** the account holds Organization Admin, Org Policy Admin, Project Mover and Project Creator on the organization, but **not** `folders.create`: Organization Admin does not include it. It could grant itself the role, because it can edit the organization's IAM policy.
+- **Decision:** One folder, `SRE-Assessment`, created in Terraform in `00-bootstrap` (new optional variable `organization_id`, passed as `TF_VAR_organization_id` and null by default, so accounts without an organization simply get no folder). It has `deletion_protection` and `prevent_destroy`. The project is moved in once with `scripts/move-project-to-folder.ps1`.
+- **Why not manage the project in Terraform:** importing it would let Terraform plan to delete the project. The folder is managed; the one-time move is scripted and idempotent.
+- **Steps, in order:** temporary `folderCreator` grant on the organization (narrowest role that can create folders); apply (1 added, 0 changed, 0 destroyed); move; grant removed. The account's organization roles are back to the same 8 as before. The creator received `folderAdmin` and `folderEditor` on the new folder automatically.
+- **Result:** ancestry is project, then folder, then organization. **The 6 effective org policies are identical before and after**, including the key-creation override. `verify.ps1` 25 of 25, all 28 dashboard panels return data, both endpoints return HTTP 200, and layers 01 to 08 show no drift. The org and folder IDs are redacted in the evidence (as in D6). Evidence 24.
+- **Mistake on the way:** my Terraform output told the operator to run `gcloud projects move`, which does not exist in this gcloud version. I had not run it first. The move was done through the Resource Manager API and the output was replaced by the script (issue 37).
+- **Known limits:**
+  - The folder adds no function by itself. IAM is still bound on the project, and there are no folder-level policies or aggregated sinks.
+  - The folder survives `teardown.ps1`, so a clean rebuild needs it to exist (or `organization_id` left unset).
+  - The temporary org-level IAM grant and the move are outside Terraform, so they are in the setup guide.
+  - A move was not tested in reverse.
+- **Not done, on request:** the other governance items in the Phase 4 list (documenting the guardrails, folder-level IAM, an aggregated sink, Shared VPC) were left alone. The Shared VPC reasoning is already in `architecture.md`.
+- **Cost:** $0.
+- **Rollback:** move the project back to the organization (the same API call with the organization as destination), then delete the empty folder by hand.

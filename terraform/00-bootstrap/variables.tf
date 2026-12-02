@@ -67,3 +67,9 @@ variable "state_force_destroy" {
   type        = bool
   default     = false
 }
+
+variable "organization_id" {
+  description = "Numeric ID of the organization that should hold the SRE-Assessment folder. Pass it as TF_VAR_organization_id (it is not kept in tracked files). Null skips the folder, for accounts with no organization."
+  type        = string
+  default     = null
+}

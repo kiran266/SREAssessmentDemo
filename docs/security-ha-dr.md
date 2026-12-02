@@ -56,7 +56,7 @@ lives, how it is protected, how it is restored, and what is **not** covered. Tar
 | **Dashboards** | Grafana Cloud (external SaaS); definition in Git and Terraform | Code in Git | `terraform apply` in `05-observability` with a new token | Rebuildable |
 
 ### Out-of-band assets (not in Terraform, so not rebuildable from code)
-The project and its billing link; the organization policy override for service account key creation; the budget and alert;
+The project, its billing link and its place in the `SRE-Assessment` folder (moved in with a script; the folder itself is in Terraform); the organization policy override for service account key creation; the budget and alert;
 the Cloud Domains registration (auto-renew on, transfer lock on); the Grafana Cloud stack and its service account token and key
 (kept in `~/.grafana` outside the repository); the operator's `terraform.tfvars` (gitignored). Each of these must be re-created by
 hand or re-entered. They are listed in [setup-guide.md](setup-guide.md).

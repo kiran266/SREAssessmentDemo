@@ -13,7 +13,7 @@ The assessment brief is not included in this repository; the status table below 
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/21-final-verification.txt](docs/evidence/21-final-verification.txt) (24 checks and 9 clean drift checks) |
 | Screenshot or export of Grafana dashboard | **Done.** Four dashboards, 28 panels, all returning live data, with screenshots and JSON exports. The Platform Overview (7 panels) is the main one; the others cover cluster health and scaling, network and edge, and audit and control plane ([evidence 23](docs/evidence/23-dashboards.txt)). | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 12 queries, each run against real data (including firewall hits and VPC flows by workload). | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 36 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 37 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -69,7 +69,7 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Item | Status | Notes |
 |---|---|---|
 | New GCP project | Verified | `sre-assessment-516401-d6`, under an organization |
-| Resource hierarchy (Folder, Project) | Documented only | The project sits under the organization; no folder was created |
+| Resource hierarchy (Folder, Project) | **Verified** | Organization, then the `SRE-Assessment` folder (Terraform, `00-bootstrap`), then the project. The project was moved in with `scripts/move-project-to-folder.ps1`; effective org policies were identical before and after. See [evidence/24-resource-hierarchy.txt](docs/evidence/24-resource-hierarchy.txt) and D17. |
 | IAM roles for Dev, Ops, SRE, CI/CD | **Verified** | One member per Dev, Ops and SRE role set is bound (9 bindings, live policy checked); only SRE can create or delete clusters. CI/CD is the `cicd-deployer` service account. Not tested by signing in as the Dev or Ops accounts. See [evidence/13-iam-members.txt](docs/evidence/13-iam-members.txt) |
 | VPC with segregated subnets | Verified | `sre-vpc`: two GKE subnets and an `ops-subnet`, with pod and service ranges |
 | Central logging sinks | Verified | Four sinks to BigQuery (app, GKE system, load balancer, and network: VPC flow and firewall logs) and a central log bucket `sre-central-logs` (30 days) holding audit logs and WARNING+ entries. See decision D15. |

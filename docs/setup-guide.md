@@ -46,6 +46,22 @@ Terraform and the scripts use that identity instead of your login. Clear it for 
 Remove-Item Env:GOOGLE_APPLICATION_CREDENTIALS -ErrorAction SilentlyContinue
 ```
 
+### Optional: put the project in a folder
+
+Only if you have an organization. The folder is created by `00-bootstrap` when `TF_VAR_organization_id` is set (without it, no folder is created and nothing else changes).
+Creating folders needs `roles/resourcemanager.folderCreator` on the organization, which **Organization Admin does not include**; grant it temporarily and remove it after.
+
+```powershell
+$env:TF_VAR_organization_id = "<numeric-org-id>"
+gcloud organizations add-iam-policy-binding $env:TF_VAR_organization_id --member="user:<you>" --role=roles/resourcemanager.folderCreator
+# apply 00-bootstrap (section 4), then:
+terraform output folder_id
+..\scripts\move-project-to-folder.ps1 -ProjectId $PROJECT_ID -FolderId <folder_id>
+gcloud organizations remove-iam-policy-binding $env:TF_VAR_organization_id --member="user:<you>" --role=roles/resourcemanager.folderCreator
+```
+
+`gcloud projects move` does not exist in current gcloud, hence the script (it calls the Resource Manager API, and does nothing if the project is already in the folder).
+
 ## 3. Configure Terraform
 
 ```powershell
@@ -63,7 +79,7 @@ Quote `-var-file` arguments in PowerShell: `'-var-file=../terraform.tfvars'`.
 
 | Layer | Command (from `terraform/<layer>`) | Takes | Check |
 |---|---|---|---|
-| `00-bootstrap` | `terraform init; terraform apply '-var-file=../terraform.tfvars'` | 1 min | Bucket `<project>-tfstate` exists |
+| `00-bootstrap` | `terraform init; terraform apply '-var-file=../terraform.tfvars'` | 1 min | Bucket `<project>-tfstate` exists (and the `SRE-Assessment` folder, if `TF_VAR_organization_id` is set) |
 | `01-foundation` | `terraform init -backend-config="bucket=<project>-tfstate" -backend-config="prefix=01-foundation"; terraform apply '-var-file=../terraform.tfvars'` | 3-5 min | 63 resources: VPC, firewall, registry, IAM, 4 datasets, 4 BigQuery sinks, central log bucket and sink |
 | `02-clusters` | same, `prefix=02-clusters` | 10-12 min | `gcloud container clusters list` shows two RUNNING clusters |
 

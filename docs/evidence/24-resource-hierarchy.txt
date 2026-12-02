@@ -1,0 +1,51 @@
+Evidence 24: resource hierarchy, Organization -> SRE-Assessment folder -> project (Phase 4, decision D17)
+Captured 2026-12-02 00:22 UTC. The organization and folder IDs are replaced by <ORG_ID> and <FOLDER_ID>.
+
+== BEFORE (captured before any change)
+== ancestors
+project	sre-assessment-516401-d6
+organization	<ORG_ID>
+== effective org policies on the project
+constraints/compute.restrictProtocolForwardingCreationForTypes | list {"allowedValues":["INTERNAL"]}
+constraints/compute.setNewProjectDefaultToZonalDNSOnly | boolean enforced=True
+constraints/iam.automaticIamGrantsForDefaultServiceAccounts | boolean enforced=True
+constraints/iam.disableServiceAccountKeyCreation | boolean enforced=False
+constraints/iam.disableServiceAccountKeyUpload | boolean enforced=True
+constraints/storage.uniformBucketLevelAccess | boolean enforced=True
+
+== What the account could do on the organization before the change
+Held: billing.admin, billing.creator, iam.workforcePoolAdmin, orgpolicy.policyAdmin, resourcemanager.organizationAdmin, projectCreator, projectMover, serviceusage.serviceUsageAdmin.
+resourcemanager.folders.create was NOT granted (Organization Admin does not include it). resourcemanager.organizations.setIamPolicy was, so the account could grant itself the role.
+
+== Steps run
+1. gcloud organizations add-iam-policy-binding <ORG_ID> --member=user:<account> --role=roles/resourcemanager.folderCreator   (temporary, outside Terraform)
+2. terraform apply in terraform/00-bootstrap with TF_VAR_organization_id set: 1 added, 0 changed, 0 destroyed (google_folder.sre[0], display_name SRE-Assessment, deletion_protection = true, prevent_destroy)
+3. Resource Manager API projects.move (gcloud has no 'projects move' in this version; see scripts/move-project-to-folder.ps1): operation completed, error = none
+4. gcloud organizations remove-iam-policy-binding ... roles/resourcemanager.folderCreator   (grant removed)
+
+== AFTER: ancestry
+project	sre-assessment-516401-d6
+folder	<FOLDER_ID>
+organization	<ORG_ID>
+
+== AFTER: effective org policies (identical to BEFORE: True; 6 constraints)
+constraints/compute.restrictProtocolForwardingCreationForTypes | list {"allowedValues":["INTERNAL"]}
+constraints/compute.setNewProjectDefaultToZonalDNSOnly | boolean enforced=True
+constraints/iam.automaticIamGrantsForDefaultServiceAccounts | boolean enforced=True
+constraints/iam.disableServiceAccountKeyCreation | boolean enforced=False
+constraints/iam.disableServiceAccountKeyUpload | boolean enforced=True
+constraints/storage.uniformBucketLevelAccess | boolean enforced=True
+
+== AFTER: roles the account holds on the organization (same 8 as before; folderCreator removed)
+billing.admin, billing.creator, iam.workforcePoolAdmin, orgpolicy.policyAdmin, resourcemanager.organizationAdmin, resourcemanager.projectCreator, resourcemanager.projectMover, serviceusage.serviceUsageAdmin
+Roles on the folder: folderAdmin and folderEditor (granted automatically to the creator)
+
+== AFTER: platform checks
+scripts/verify.ps1: 25 PASS, 0 FAIL, all 28 dashboard panels returned data
+Live endpoint: https://www.sreassessment-demo.com/a/ -> HTTP 200; https://sreassessment-demo.com/b/ -> HTTP 200
+Drift check, layers 01 to 08: all plan exit 0 (no changes)
+
+== Notes
+- gcloud projects move does not exist in this gcloud version; my first terraform output suggested it. It was replaced by scripts/move-project-to-folder.ps1 (idempotent).
+- The project is NOT imported into Terraform: importing would let Terraform plan to delete it. The folder is managed; the move is a one-time scripted step.
+- The folder has prevent_destroy and survives scripts/teardown.ps1.
