@@ -25,6 +25,11 @@ stop spending.
 
 Order matters: the load balancer and Kubernetes layers must go before the clusters and network.
 
+> **Not validated end to end:** `scripts/teardown.ps1` has not been run against a complete fresh deployment. Manual
+> setup steps (Grafana credentials/plugin configuration, adding the Secret Manager version, and domain/DNS setup) and
+> limited time meant the full provision-and-cleanup lifecycle was not rehearsed. The instructions below describe the
+> intended cleanup, not a proven one-command teardown. Check the post-teardown checklist and billing for leftovers.
+
 ```powershell
 .\scripts\teardown.ps1 -ProjectId <PROJECT_ID>
 ```

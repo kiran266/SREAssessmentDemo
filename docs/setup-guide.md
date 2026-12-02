@@ -6,6 +6,8 @@ A full build takes about 45-60 minutes, mostly waiting for GKE and the load bala
 
 > This guide was written from what was actually run, but the complete sequence has **not** been re-run from a clean
 > project. `scripts/apply-all.ps1` is syntax-checked and mirrors the commands used; treat it as untested.
+> The teardown script has also **not** been validated end to end against a fresh deployment. Manual Grafana, secret
+> version, and domain/DNS steps, together with limited time, meant the full setup-and-teardown lifecycle was not rehearsed.
 
 ## 1. Prerequisites
 
@@ -165,6 +167,12 @@ offline for about 3 minutes, so only run it when that is acceptable.
 ```powershell
 .\scripts\teardown.ps1 -ProjectId $PROJECT_ID
 ```
+
+**Validation caveat:** `teardown.ps1` is documented but has not been run end to end against a fresh deployment. The
+setup requires manual Grafana credentials/plugin configuration, adding the Secret Manager version, and domain/DNS
+configuration; limited time prevented rehearsing the entire lifecycle. Do not assume a successful teardown from the
+script alone. Follow the post-teardown checklist in [cost-and-teardown.md](cost-and-teardown.md), check for remaining
+resources and charges, and use project deletion only after confirming the project ID and that nothing in it must be kept.
 
 Then follow the checklist in [cost-and-teardown.md](cost-and-teardown.md).
 

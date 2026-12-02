@@ -166,6 +166,6 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 - The Dev and Ops IAM members were checked by role definition and the live policy, not by signing in as them.
 - The clusters are zonal, so a zone failure takes that cluster down. Each started with one node; the autoscaler has added a second in both, and they are not removed immediately.
 - The load was synthetic and low (about 1,000 requests a minute at peak); results show behaviour, not capacity.
-- `apply-all.ps1` and `teardown.ps1` have not been run end to end.
+- `apply-all.ps1` and `teardown.ps1` have not been run end to end. In particular, teardown is **not validated** against a complete fresh deployment: the full lifecycle includes manual Grafana, Secret Manager and domain/DNS steps, and there was not enough time to run and verify the full setup-and-cleanup sequence. Review [cost-and-teardown.md](docs/cost-and-teardown.md) before relying on the script; verify remaining resources and billing after cleanup.
 - Git: `main` at `e263b2b` is pushed to `origin/main`; the repository is **public** and accessible anonymously. The assessor can clone without an invitation. Only `main` was pushed; tags and local `refs/agents/*` were not pushed. Public visibility exposes the pushed history, not just the current files (see decisions D19 and D21).
 - Cost figures are estimates and were not compared against the billing console.
