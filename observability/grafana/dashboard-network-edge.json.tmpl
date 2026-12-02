@@ -1,0 +1,547 @@
+{
+  "uid": "sre-network-edge",
+  "title": "SRE Assessment - Network and edge",
+  "tags": [
+    "sre-assessment",
+    "network",
+    "loadbalancer"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "description": "Load balancer traffic and latency, firewall activity, and VPC flows, from Cloud Monitoring and the BigQuery log exports. The Cluster selector filters by backend zone. No client IP addresses are shown.",
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "SRE dashboards",
+      "tags": [
+        "sre-assessment"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "cluster",
+        "label": "Cluster",
+        "type": "custom",
+        "query": "gke-primary : us-central1-a, gke-secondary : us-east1-b",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "gke-primary",
+            "value": "us-central1-a"
+          },
+          {
+            "selected": false,
+            "text": "gke-secondary",
+            "value": "us-east1-b"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Load balancer requests per second by response class",
+      "description": "Cloud Monitoring loadbalancing.googleapis.com/https/request_count, as the load balancer counted them (includes requests Cloud Armor blocked under All). With a single cluster selected, requests that reached no backend (Cloud Armor blocks and HTTP-to-HTTPS redirects) are not counted, so totals can be lower than with All.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${monitoring_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${monitoring_uid}"
+          },
+          "queryType": "timeSeriesList",
+          "aliasBy": "{{metric.label.response_code_class}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": [
+              "metric.type",
+              "=",
+              "loadbalancing.googleapis.com/https/request_count",
+              "AND",
+              "resource.label.backend_scope",
+              "=~",
+              "$cluster"
+            ],
+            "crossSeriesReducer": "REDUCE_SUM",
+            "perSeriesAligner": "ALIGN_RATE",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": [
+              "metric.label.response_code_class"
+            ],
+            "view": "FULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Load balancer latency: customer view versus backend",
+      "description": "Cloud Monitoring total_latencies (what the customer waits) and backend_latencies (time in the app), computed across all series. With a single cluster selected, requests that reached no backend (Cloud Armor blocks and HTTP-to-HTTPS redirects) are not counted, so totals can be lower than with All.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${monitoring_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${monitoring_uid}"
+          },
+          "queryType": "timeSeriesList",
+          "aliasBy": "total p50",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": [
+              "metric.type",
+              "=",
+              "loadbalancing.googleapis.com/https/total_latencies",
+              "AND",
+              "resource.label.backend_scope",
+              "=~",
+              "$cluster"
+            ],
+            "crossSeriesReducer": "REDUCE_PERCENTILE_50",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": [],
+            "view": "FULL"
+          }
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${monitoring_uid}"
+          },
+          "queryType": "timeSeriesList",
+          "aliasBy": "total p95",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": [
+              "metric.type",
+              "=",
+              "loadbalancing.googleapis.com/https/total_latencies",
+              "AND",
+              "resource.label.backend_scope",
+              "=~",
+              "$cluster"
+            ],
+            "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": [],
+            "view": "FULL"
+          }
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${monitoring_uid}"
+          },
+          "queryType": "timeSeriesList",
+          "aliasBy": "backend p95",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": [
+              "metric.type",
+              "=",
+              "loadbalancing.googleapis.com/https/backend_latencies",
+              "AND",
+              "resource.label.backend_scope",
+              "=~",
+              "$cluster"
+            ],
+            "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": [],
+            "view": "FULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Requests by backend and status class",
+      "description": "BigQuery lb_logs.requests: requests per minute by backend service and HTTP status class. The cluster comes from the backend pod IP. A rise in 5xx here with healthy app logs points at the load balancer or backends. With a single cluster selected, requests that reached no backend (Cloud Armor blocks and HTTP-to-HTTPS redirects) are not counted, so totals can be lower than with All.",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "${bq_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "${bq_uid}"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "${bq_location}",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, CONCAT(resource.labels.backend_service_name, ' ', CASE WHEN httpRequest.status BETWEEN 200 AND 299 THEN '2xx' WHEN httpRequest.status BETWEEN 300 AND 399 THEN '3xx' WHEN httpRequest.status BETWEEN 400 AND 499 THEN '4xx' WHEN httpRequest.status >= 500 THEN '5xx' ELSE 'other' END) AS series, COUNT(*) AS requests FROM `${project_id}.lb_logs.requests` WHERE $__timeFilter(timestamp) AND REGEXP_CONTAINS(CASE WHEN STARTS_WITH(httpRequest.serverIp, '10.20.') THEN 'us-central1-a' WHEN STARTS_WITH(httpRequest.serverIp, '10.21.') THEN 'us-east1-b' ELSE 'NO_BACKEND_SELECTED' END, '^($cluster)$') GROUP BY time, series ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Client TCP round-trip time at the load balancer (p50)",
+      "description": "Cloud Monitoring loadbalancing.googleapis.com/https/frontend_tcp_rtt by the continent of the proxy that served the request. With a single cluster selected, requests that reached no backend (Cloud Armor blocks and HTTP-to-HTTPS redirects) are not counted, so totals can be lower than with All.",
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${monitoring_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${monitoring_uid}"
+          },
+          "queryType": "timeSeriesList",
+          "aliasBy": "{{metric.label.proxy_continent}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": [
+              "metric.type",
+              "=",
+              "loadbalancing.googleapis.com/https/frontend_tcp_rtt",
+              "AND",
+              "resource.label.backend_scope",
+              "=~",
+              "$cluster"
+            ],
+            "crossSeriesReducer": "REDUCE_PERCENTILE_50",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": [
+              "metric.label.proxy_continent"
+            ],
+            "view": "FULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Firewall rule hits per minute",
+      "description": "BigQuery network_logs firewall logs, for the three rules defined in Terraform, filtered by the zone of the node. Health checks dominate. Traffic that no rule allows is dropped by the implied deny and is not logged here (see the next panel).",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "${bq_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "${bq_uid}"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "${bq_location}",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, REGEXP_EXTRACT(jsonPayload.rule_details.reference, r'firewall:(.*)$') AS rule, COUNT(*) AS hits FROM `${project_id}.network_logs.compute_googleapis_com_firewall` WHERE $__timeFilter(timestamp) AND REGEXP_CONTAINS(jsonPayload.instance.zone, '^($cluster)$') GROUP BY time, rule ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Packets dropped by the firewall",
+      "description": "Cloud Monitoring compute.googleapis.com/firewall/dropped_packets_count per node. This counts packets dropped by the implied deny rule, which the firewall logs do not record. Expect a steady low level on every node (about 0.2 to 0.8 packets a second here): the nodes have public IPs, so unsolicited internet traffic is the likely source, but the cause was not investigated. Watch for a sudden rise, not for zero.",
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "${monitoring_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "${monitoring_uid}"
+          },
+          "queryType": "timeSeriesList",
+          "aliasBy": "{{metric.label.instance_name}}",
+          "timeSeriesList": {
+            "projectName": "${project_id}",
+            "filters": [
+              "metric.type",
+              "=",
+              "compute.googleapis.com/firewall/dropped_packets_count",
+              "AND",
+              "resource.label.zone",
+              "=~",
+              "$cluster"
+            ],
+            "crossSeriesReducer": "REDUCE_SUM",
+            "perSeriesAligner": "ALIGN_RATE",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": [
+              "metric.label.instance_name"
+            ],
+            "view": "FULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "VPC flow bytes into GKE workloads, by source type",
+      "description": "BigQuery network_logs VPC flow logs (50% sampled, 5-minute buckets, destination side only). Source type is load balancer or health check, inside the VPC, or external. Individual IP addresses are deliberately not shown.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "${bq_uid}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "${bq_uid}"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "${bq_location}",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_SECONDS(300 * DIV(UNIX_SECONDS(timestamp), 300)) AS time, CONCAT(COALESCE(jsonPayload.dest_gke_details.pod.workload.name, '(not a workload)'), ' from ', CASE WHEN STARTS_WITH(jsonPayload.connection.src_ip, '35.191.') OR STARTS_WITH(jsonPayload.connection.src_ip, '130.211.') THEN 'load balancer' WHEN STARTS_WITH(jsonPayload.connection.src_ip, '10.') THEN 'VPC' ELSE 'external' END) AS flow, SUM(CAST(jsonPayload.bytes_sent AS INT64)) AS bytes FROM `${project_id}.network_logs.compute_googleapis_com_vpc_flows` WHERE $__timeFilter(timestamp) AND jsonPayload.reporter = 'DEST' AND jsonPayload.dest_gke_details.cluster.cluster_name IS NOT NULL AND REGEXP_CONTAINS(jsonPayload.dest_gke_details.cluster.cluster_location, '^($cluster)$') GROUP BY time, flow ORDER BY time"
+        }
+      ]
+    }
+  ]
+}

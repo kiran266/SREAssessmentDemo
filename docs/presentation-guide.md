@@ -21,7 +21,7 @@ proved that when one cluster fails, traffic moves to the other in about 13 secon
 | Log datasets | `app_logs`, `gke_system_logs`, `lb_logs`, one sink each, 14-day table expiry |
 | BigQuery data | about 21,000 app log rows and 18,000 load balancer rows by the end |
 | Sample queries | 9 files, all run against real data |
-| Dashboard | 7 panels (3 BigQuery, 4 Cloud Monitoring, the last one for Cloud Armor denies) with a cluster filter |
+| Dashboards | Four: Platform Overview (7 panels; 3 BigQuery, 4 Cloud Monitoring, the last for Cloud Armor denies), Cluster health and scaling (9), Network and edge (7), Audit and control plane (5). 28 panels in all, with cluster filters on the first three. |
 | Load test | about 2,000 requests from my PC (served by primary) and about 1,900 from inside the secondary (served by secondary), plus later runs |
 | Intentional errors | `/error` returns 500, `/items/99` returns 404, `/slow` sleeps 200 to 2,000 ms |
 | Error rate seen | roughly 3% to 9% per minute (all intentional) |
@@ -41,7 +41,7 @@ proved that when one cluster fails, traffic moves to the other in about 13 secon
 | 0:11 to 0:16 | Infrastructure as code | `terraform/` folder, the layer table | Six layers, each applied and destroyed on its own because later layers need earlier ones (the Kubernetes and Grafana providers need the clusters and Grafana to exist). Remote state in a versioned GCS bucket. |
 | 0:16 to 0:24 | Live: the endpoint | Terminal | `curl` the IP several times and show `cluster` and `pod` change. Show `kubectl get pods` in both clusters. Show the HPA. |
 | 0:24 to 0:34 | Live: log analysis | BigQuery console | Run query 01 (error rate) and 03a (percentiles). Explain that the error rate needs a denominator. Show the per-cluster query (06). |
-| 0:34 to 0:40 | Live: Grafana | The dashboard | Walk the 7 panels. Say which are BigQuery and why the Kubernetes ones are Cloud Monitoring. Restart traffic before this. |
+| 0:34 to 0:40 | Live: Grafana | The dashboard | Walk the 7 Platform Overview panels, then show the HPA events table on Cluster health (it shows the live load-test scale-up and scale-down) and the firewall panels on Network and edge. Say which are BigQuery and why the Kubernetes ones are Cloud Monitoring. Restart traffic before this. |
 | 0:40 to 0:45 | Failover | `08-failover-test.txt` (or run it) | 13 seconds, about 2% of requests failed, how you measured it, and the correction you made to your own script. |
 | 0:45 to 0:50 | Incident | `troubleshooting.md`, featured incident | Symptom, detection, root cause, fix, prevention, and the Error Reporting lesson. |
 | 0:50 to 0:55 | Gaps and next steps | README "Not done" rows | State them before anyone asks. |
@@ -151,7 +151,7 @@ full Terraform has not been re-run from a clean project. This builds trust; do n
 
 23. *Can I rebuild this from scratch?* Each layer was applied and verified, and `apply-all.ps1` mirrors the steps. I have
     not re-run the whole sequence from a clean project, and I say so.
-24. *What went wrong?* Thirty-four logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
+24. *What went wrong?* Thirty-six logged issues. The main ones: a stray credentials variable made Terraform run as the wrong
     identity, a log sink filter dropped entries, a race on the sink's writer identity, and state locks.
 25. *What would you do with another day?* Add cluster labels to trace spans, give the nodes headroom and shift traffic away before rollouts, private nodes, and a clean
     rebuild test.

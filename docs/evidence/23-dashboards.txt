@@ -1,0 +1,88 @@
+﻿Evidence 23: four Grafana dashboards, panel test and HPA load test (Phase 3, decision D16)
+Captured 2026-12-02 00:06 UTC.
+
+== Terraform (05-observability): first apply 3 added, 1 changed, 0 destroyed; second apply (panel fixes) 0 added, 3 changed, 0 destroyed
+dashboard_url = "https://earnestspaghetti54.grafana.net/d/sre-platform/sre-assessment-platform-overview"
+data_sources = {
+  "bigquery" = "sre-bigquery"
+  "monitoring" = "sre-monitoring"
+extra_dashboard_urls = {
+  "audit" = "https://earnestspaghetti54.grafana.net/d/sre-audit/sre-assessment-audit-and-control-plane"
+  "cluster_health" = "https://earnestspaghetti54.grafana.net/d/sre-cluster-health/sre-assessment-cluster-health-and-scaling"
+  "network_edge" = "https://earnestspaghetti54.grafana.net/d/sre-network-edge/sre-assessment-network-and-edge"
+
+== scripts/test-dashboard.ps1 (every query of every panel, through the Grafana API, last 3 hours, cluster = All)
+== SRE Assessment - Platform Overview  (sre-platform)
+1   Application error rate (% of requests returning 5xx)           A:OK series=1 points=55
+2   Request latency percentiles (p50 / p95 / p99)                  A:OK series=1 points=55
+3   Pod restart counts by namespace                                A:OK series=4 points=720
+4   Requests per minute by cluster                                 A:OK series=1 points=55
+5   CPU usage by namespace (cores)                                 A:OK series=4 points=720
+6   Memory usage by namespace                                      A:OK series=4 points=720
+7   Cloud Armor denied requests per minute, by rule                A:OK series=2 points=21
+== SRE Assessment - Cluster health and scaling  (sre-cluster-health)
+1   Ready nodes by cluster                                         A:OK series=2 points=358
+2   Node CPU use (% of allocatable)                                A:OK series=4 points=708
+3   Node memory use (% of allocatable)                             A:OK series=4 points=716
+4   Node disk used (ephemeral storage)                             A:OK series=4 points=720
+5   Pod network by namespace (bytes per second)                    A:OK series=4 points=720 | B:OK series=4 points=720
+6   Pod startup time to ready (slowest pod)                        A:OK series=1 points=1
+7   HPA scaling events (last 24 hours)                             A:OK series=1 points=34
+8   Node scale-up decisions (last 7 days)                          A:OK series=1 points=2
+9   Node warning events (last 24 hours)                            A:OK series=1 points=17
+== SRE Assessment - Network and edge  (sre-network-edge)
+1   Load balancer requests per second by response class            A:OK series=3 points=47
+2   Load balancer latency: customer view versus backend            A:OK series=1 points=32 | B:OK series=1 points=32 | C:OK series=1 points=32
+3   Requests by backend and status class                           A:OK series=1 points=58
+4   Client TCP round-trip time at the load balancer (p50)          A:OK series=3 points=32
+5   Firewall rule hits per minute                                  A:OK series=1 points=88
+6   Packets dropped by the firewall                                A:OK series=4 points=708
+7   VPC flow bytes into GKE workloads, by source type              A:OK series=1 points=14
+== SRE Assessment - Audit and control plane  (sre-audit)
+1   Audit activity by actor type (log scale)                       A:OK series=1 points=4
+2   Recent changes by non-system actors (last 7 days)              A:OK series=1 points=50
+3   Control-plane warnings and errors per hour                     A:OK series=1 points=4
+4   Log export errors per hour                                     A:EMPTY (expected) series=1 points=0
+5   Cloud Trace spans ingested                                     A:OK series=1 points=78
+
+All panels returned data (or an expected empty state).
+
+== BigQuery bytes scanned per panel query (dry run, 3-hour window, before the 3 text fixes)
+sre-audit            Audit activity by actor type (log scale)            4.5 MB
+sre-audit            Recent changes by non-system actors (7 days)         15 MB
+sre-audit            Control-plane warnings and errors per hour           9.3 MB
+sre-audit            Log export errors per hour                           0 MB
+sre-cluster-health   HPA scaling events (24 hours)                        0.2 MB
+sre-cluster-health   Node scale-up decisions (7 days)                     0 MB
+sre-cluster-health   Node warning events (24 hours)                       0.1 MB
+sre-network-edge     Requests by backend and status class                 1.3 MB
+sre-network-edge     Firewall rule hits per minute / VPC flow bytes       0 MB each (data still in the streaming buffer, which dry runs do not count)
+Total about 31 MB for one refresh of everything; the new dashboards refresh every 5 minutes, and only while open.
+
+== Load test: CPU-heavy requests to app-a through the load balancer
+Started 23:48:28 UTC: 4 workers, GET /a/cpu?ms=300, 0.5 s pause, 210 s. Result: 903 requests, all HTTP 200 (none blocked by Cloud Armor, which allows 600 per minute per IP).
+HPA app-a (gke-primary): cpu 184% at 23:48:58, replicas 2 -> 4 at 23:48:55; scaled back 4 -> 3 at 23:57:32 and 3 -> 2 at 23:57:47 (after the 5-minute stabilisation window).
+
+== HPA events in BigQuery (gke_system_logs.events) after the load test
++---------------------+-------------+-------+-------------------+------------------------------------------------------------------------------------+
+|      timestamp      |   cluster   |  hpa  |      reason       |                                      message                                       |
++---------------------+-------------+-------+-------------------+------------------------------------------------------------------------------------+
+| 2026-12-01 23:48:55 | gke-primary | app-a | SuccessfulRescale | New size: 4; reason: cpu resource utilization (percentage of request) above target |
+| 2026-12-01 23:57:32 | gke-primary | app-a | SuccessfulRescale | New size: 3; reason: cpu resource utilization (percentage of request) below target |
+| 2026-12-01 23:57:47 | gke-primary | app-a | SuccessfulRescale | New size: 2; reason: cpu resource utilization (percentage of request) below target |
++---------------------+-------------+-------+-------------------+------------------------------------------------------------------------------------+
+Event latency: the scale-up (23:48:55) was in BigQuery by 23:53; the scale-down rows were there within seconds of the check at 23:58.
+
+== verify.ps1 (25 checks) tail
+All panels returned data (or an expected empty state).
+All checks passed.
+PASS lines: 25
+
+== Drift check (terraform plan -detailed-exitcode) after the second apply: layers 01 to 08 all exit 0 (no changes)
+
+== Notes
+- Cluster-health selector uses cluster names; the network dashboard selector shows the same names but filters on zone (us-central1-a = gke-primary, us-east1-b = gke-secondary), because LB metrics carry backend_scope and LB logs carry only the backend pod IP (10.20/16 primary, 10.21/16 secondary).
+- 'Log export errors per hour' is expected-empty for the last 3 hours. The 24-hour audit view shows the 68 invalid_schema rows from 04:12 to 04:19 UTC on 1 Dec (issue P4).
+- 'Packets dropped by the firewall' shows a steady 0.2 to 0.8 packets per second per node. Cause not investigated (public node IPs; unsolicited internet traffic is the likely source).
+- User addresses in the audit table are masked in the query (first 2 characters + domain). No per-IP panels exist.
+- Screenshots: 07-grafana-dashboard.png (platform), 23-dashboard-cluster-health.png, 23-dashboard-network-edge.png, 23-dashboard-audit.png.

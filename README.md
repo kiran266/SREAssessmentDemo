@@ -11,9 +11,9 @@ The assessment brief is not included in this repository; the status table below 
 | Graded item | Result | Where to look |
 |---|---|---|
 | Working cluster with accessible application endpoint | **Done and verified.** Public endpoint `https://www.sreassessment-demo.com` (HTTP requests for the domain redirect to it; `http://136.82.131.17` by IP still works), only while the environment is running. Both clusters serve it. | [evidence/04-load-balancer.txt](docs/evidence/04-load-balancer.txt), [evidence/21-final-verification.txt](docs/evidence/21-final-verification.txt) (24 checks and 9 clean drift checks) |
-| Screenshot or export of Grafana dashboard | **Done.** 7 panels with live data, screenshot and JSON export. | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
+| Screenshot or export of Grafana dashboard | **Done.** Four dashboards, 28 panels, all returning live data, with screenshots and JSON exports. The Platform Overview (7 panels) is the main one; the others cover cluster health and scaling, network and edge, and audit and control plane ([evidence 23](docs/evidence/23-dashboards.txt)). | [evidence/07-grafana-dashboard.png](docs/evidence/07-grafana-dashboard.png), [observability/grafana/dashboard.json](observability/grafana/dashboard.json), [docs/grafana.md](docs/grafana.md) |
 | Sample BigQuery queries demonstrating log analysis | **Done.** 12 queries, each run against real data (including firewall hits and VPC flows by workload). | [observability/bigquery/](observability/bigquery), [docs/bigquery.md](docs/bigquery.md), [evidence/06-bigquery-query-results.txt](docs/evidence/06-bigquery-query-results.txt) |
-| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 34 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| Troubleshooting scenario | **Done.** One featured incident (log export silently dropping entries) plus 36 logged issues. All were real. | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 ![Grafana dashboard](docs/evidence/07-grafana-dashboard.png)
 
@@ -54,7 +54,7 @@ The environment cost about $5-6 per day in its original form (estimate), plus ab
 ```
 terraform/   00-bootstrap, 01-foundation, 02-clusters, 03-workloads, 04-lb, 05-observability, 06-alerts, 07-security-demo, 08-dns, modules/
 apps/        app-a and app-b (FastAPI, Dockerfiles)
-observability/  bigquery/*.sql, grafana/dashboard.json(.tmpl), load-test/ (load generator and rollout-probe.yaml)
+observability/  bigquery/*.sql, grafana/dashboard*.json(.tmpl) (four dashboards), load-test/ (load generator and rollout-probe.yaml)
 scripts/     build-push, apply-all, verify, run-queries, test-dashboard, failover-test, teardown
 docs/        architecture, setup-guide, bigquery, grafana, security-ha-dr, decisions, troubleshooting, cost-and-teardown, presentation-guide, evidence/
 ```
@@ -119,8 +119,11 @@ exercised. **Documented only** = described, not built. **Not done** = left out.
 | Container, load balancer logs in Cloud Logging | Verified | |
 | GKE control-plane and node logs exported | Verified | `gke_system_logs` |
 | Export to BigQuery (app and GKE logs) | Verified | |
-| Cloud Monitoring metrics (CPU, memory, restarts) | Verified | Used by three dashboard panels |
-| Grafana dashboard with at least 4 panels | Verified | 7 panels (the 7th shows Cloud Armor denies) |
+| Cloud Monitoring metrics (node health, CPU, memory, restarts, load balancer, firewall drops) | **Verified** | Charted on the Platform, Cluster health and Network dashboards; every panel tested through the Grafana API ([evidence 23](docs/evidence/23-dashboards.txt)) |
+| HPA scaling events | **Verified, with a live test** | Table on the Cluster health dashboard from the BigQuery event export. A load test drove `app-a` from 2 to 4 pods and back (2 events, in BigQuery about 5 minutes later). |
+| Ingress, load balancer, firewall and VPC flow logs on dashboards | **Verified** | Network and edge dashboard; no client IPs are shown. Flow logs reach BigQuery slowly (the first entry took about 27 minutes). |
+| Audit and control-plane view | **Verified** | Audit and control plane dashboard; user addresses masked in the query |
+| Grafana dashboard with at least 4 panels | Verified | 28 panels over four dashboards (the Platform Overview alone has 7, the 7th showing Cloud Armor denies) |
 | Cloud Trace | **Verified in both clusters** | Both apps are instrumented (OpenTelemetry) and traces reach Cloud Trace with the app-a to app-b hop. The rollout was measured: 2 of 2,454 requests failed on the secondary and 7 of 2,568 on the primary, so it was **not zero-downtime**. Spans do not yet carry the cluster name. See [evidence 18](docs/evidence/18-cloud-trace-canary.txt) and [evidence 19](docs/evidence/19-cloud-trace-primary-rollout.txt) |
 | Cloud Profiler | Not done | Not instrumented (the API is enabled and IAM granted) |
 | Error Reporting | Verified | Groups the apps' tracebacks automatically, with no code changes |

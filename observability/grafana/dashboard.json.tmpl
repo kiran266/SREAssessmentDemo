@@ -7,6 +7,10 @@
   "version": 1,
   "refresh": "1m",
   "time": { "from": "now-3h", "to": "now" },
+  "links": [
+    { "type": "dashboards", "title": "SRE dashboards", "tags": ["sre-assessment"], "asDropdown": true, "includeVars": false, "keepTime": true },
+    { "type": "link", "title": "Cloud Trace (console)", "url": "https://console.cloud.google.com/traces/list?project=${project_id}", "targetBlank": true, "icon": "external link" }
+  ],
   "description": "Application errors and latency from BigQuery log exports, plus pod restarts and resource usage from Cloud Monitoring.",
   "templating": {
     "list": [

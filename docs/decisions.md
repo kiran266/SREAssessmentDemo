@@ -246,3 +246,28 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
   - The central bucket's cost was not measured (volume is small and the first 50 GiB a month per project is free).
   - If this layer is destroyed, the central log bucket enters Google's deletion wait and its name cannot be reused immediately.
 - **Rollback:** revert the `.tf` changes in `01-foundation` and apply. Nothing else depends on these resources, and no data is lost except the exported network logs.
+
+## D16. Four Grafana dashboards: node health, HPA events, network and edge, audit
+- **Context:** The brief lists node health, HPA scaling events, and ingress, load balancer, firewall and VPC logs under observability. The single dashboard had 7 panels and none of those. Phase 2 had made flow and firewall logs available, and the node metrics and HPA events already existed.
+- **Decision:** Three new dashboards next to the Platform Overview, all in Terraform (`05-observability/dashboards.tf`, `for_each` over three templates): **Cluster health and scaling** (9 panels), **Network and edge** (7) and **Audit and control plane** (5), 21 new panels and 28 in all. The Platform Overview got a dropdown linking all four and a Cloud Trace link, and nothing else changed.
+- **Choices:**
+  - **No per-IP panels, and masked audit principals.** The repo is shared with the assessor and screenshots are public in the repo, and D6 already removed the admin IP. User addresses are masked in the SQL (first two characters plus the domain); service accounts and non-email identities such as `kubelet-nodepool-bootstrap` are shown as they are.
+  - **System controllers excluded from the audit table** (over 99% of events), and the audit chart uses a log axis so the rest stays visible.
+  - **The 2.4 GB apiserver table is read only for `timestamp` and `severity`.** All BigQuery panels together scan about 31 MB per refresh (dry runs). New dashboards refresh every 5 minutes.
+  - **HPA events and scale-up decisions use fixed 24-hour and 7-day windows**, because rescales are rare and a 3-hour window is usually empty.
+  - **Cluster selector:** on the health dashboard it filters by cluster name. On the network dashboard it shows cluster names but filters on the backend zone, because LB metrics carry `backend_scope` and the LB logs only carry the backend pod IP.
+- **Verification:** `scripts/test-dashboard.ps1` was rewritten to test every query of every panel on all four dashboards through the Grafana API, and to fail on a real error. All 28 panels return data; one is empty by design (log export errors, none in 3 hours). `verify.ps1` passes 25 of 25. Layers 01 to 08 show no drift. A load test drove `app-a` in gke-primary from 2 to 4 pods and back, and the events appear in the HPA table. Evidence 23.
+- **Mistakes on the way, kept on the record:**
+  1. I wrote that all 20 candidate metrics had live data. Two had none, and several "1 series" results were really empty (PowerShell 5.1 counts `@($null)` as 1). Caught by re-checking with a 3-hour window and by testing every panel query before applying (issue 35).
+  2. I wrote that load balancer logs and metrics "are not per cluster, so a variable would silently filter nothing". That was wrong: Monitoring metrics carry the backend zone and the logs carry the backend pod IP. I only checked after you asked, then added the selector to the network dashboard.
+  3. I treated the pod startup metric as a distribution (issue 36).
+  4. Reading the first screenshots, I found three defects: an empty-looking column that was just off the edge of a narrow table, `kubelet` being masked like an email, and a firewall-drops description claiming a flat line meant nothing was blocked. All three were fixed with a second apply (0 added, 3 changed).
+- **Known limits:**
+  - Node CPU and memory panels show use, not requests, so they do not show the 88% requests pressure seen in rollouts.
+  - The firewall-drops panel shows a steady 0.2 to 0.8 packets a second per node. The cause was not investigated.
+  - Pod startup time is sparse because it only reports when pods start.
+  - With a single cluster selected, requests that reached no backend (about 3%) drop out of the network panels.
+  - The screenshots include Grafana's page chrome (navigation and assistant bar) because the renderer did not hide it.
+  - There are no alerts on node health, HPA or firewall drops; only the dashboards.
+- **Cost:** about $0 for Grafana (free tier) plus a small BigQuery scan, 31 MB per refresh while a dashboard is open.
+- **Rollback:** remove `dashboards.tf` and the links block in `dashboard.json.tmpl`, then apply `05-observability`.

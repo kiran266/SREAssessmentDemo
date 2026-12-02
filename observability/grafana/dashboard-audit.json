@@ -1,0 +1,294 @@
+{
+  "description": "Who changed what in the clusters (user addresses masked), control-plane health, and the telemetry pipeline itself.",
+  "links": [
+    {
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "sre-assessment"
+      ],
+      "title": "SRE dashboards",
+      "type": "dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery gke_system_logs Kubernetes admin-activity audit logs. Almost all events come from system controllers, so the axis is logarithmic to keep user and service account activity visible.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "scaleDistribution": {
+              "log": 10,
+              "type": "log"
+            }
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, HOUR) AS time, CASE WHEN STARTS_WITH(protopayload_auditlog.authenticationInfo.principalEmail, 'system:') THEN 'system' WHEN ENDS_WITH(protopayload_auditlog.authenticationInfo.principalEmail, '.gserviceaccount.com') THEN 'service account' ELSE 'user' END AS actor, COUNT(*) AS events FROM `sre-assessment-516401-d6.gke_system_logs.cloudaudit_googleapis_com_activity` WHERE $__timeFilter(timestamp) GROUP BY time, actor ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Audit activity by actor type (log scale)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery Kubernetes admin-activity audit logs, system controllers excluded. User addresses are masked in the query (first two characters and the domain only).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No changes by non-system actors in the last 7 days"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 1,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT timestamp AS time, IF(p IS NULL, '(unknown)', IF(ENDS_WITH(p, '.gserviceaccount.com') OR STRPOS(p, '@') = 0, p, CONCAT(SUBSTR(p, 1, 2), '***@', SPLIT(p, '@')[SAFE_OFFSET(1)]))) AS actor, method, resource FROM (SELECT timestamp, protopayload_auditlog.authenticationInfo.principalEmail AS p, protopayload_auditlog.methodName AS method, protopayload_auditlog.resourceName AS resource FROM `sre-assessment-516401-d6.gke_system_logs.cloudaudit_googleapis_com_activity` WHERE timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)) WHERE p IS NULL OR NOT STARTS_WITH(p, 'system:') ORDER BY timestamp DESC LIMIT 50",
+          "refId": "A"
+        }
+      ],
+      "title": "Recent changes by non-system actors (last 7 days)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery gke_system_logs apiserver, scheduler and controller-manager logs at WARNING or above. Only the timestamp and severity columns are read, because the apiserver table is large.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, HOUR) AS time, 'apiserver' AS component, COUNT(*) AS warnings FROM `sre-assessment-516401-d6.gke_system_logs.container_googleapis_com_apiserver` WHERE $__timeFilter(timestamp) AND severity IN ('WARNING', 'ERROR', 'CRITICAL') GROUP BY time UNION ALL SELECT TIMESTAMP_TRUNC(timestamp, HOUR) AS time, 'scheduler' AS component, COUNT(*) AS warnings FROM `sre-assessment-516401-d6.gke_system_logs.container_googleapis_com_scheduler` WHERE $__timeFilter(timestamp) AND severity IN ('WARNING', 'ERROR', 'CRITICAL') GROUP BY time UNION ALL SELECT TIMESTAMP_TRUNC(timestamp, HOUR) AS time, 'controller_manager' AS component, COUNT(*) AS warnings FROM `sre-assessment-516401-d6.gke_system_logs.container_googleapis_com_controller_manager` WHERE $__timeFilter(timestamp) AND severity IN ('WARNING', 'ERROR', 'CRITICAL') GROUP BY time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Control-plane warnings and errors per hour",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery gke_system_logs.export_errors: rows Cloud Logging could not write to BigQuery. The log export alert watches the same thing.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "min": 0,
+          "noValue": "No export errors in this period",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, HOUR) AS time, COUNT(*) AS export_errors FROM `sre-assessment-516401-d6.gke_system_logs.export_errors` WHERE $__timeFilter(timestamp) GROUP BY time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Log export errors per hour",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "sre-monitoring"
+      },
+      "description": "Cloud Monitoring cloudtrace.googleapis.com/billing/spans_ingested. Cloud Trace is free for the first 2.5 million spans a month; this watches that.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 2
+          },
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "aliasBy": "spans",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "sre-monitoring"
+          },
+          "queryType": "timeSeriesList",
+          "refId": "A",
+          "timeSeriesList": {
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "filters": [
+              "metric.type",
+              "=",
+              "cloudtrace.googleapis.com/billing/spans_ingested"
+            ],
+            "groupBys": [],
+            "perSeriesAligner": "ALIGN_DELTA",
+            "projectName": "sre-assessment-516401-d6",
+            "view": "FULL"
+          }
+        }
+      ],
+      "title": "Cloud Trace spans ingested",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "5m",
+  "schemaVersion": 39,
+  "tags": [
+    "sre-assessment",
+    "audit",
+    "control-plane"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "title": "SRE Assessment - Audit and control plane",
+  "uid": "sre-audit",
+  "version": 2
+}

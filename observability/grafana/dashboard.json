@@ -1,479 +1,484 @@
-﻿{
-    "description":  "Application errors and latency from BigQuery log exports, plus pod restarts and resource usage from Cloud Monitoring.",
-    "panels":  [
-                   {
-                       "datasource":  {
-                                          "type":  "grafana-bigquery-datasource",
-                                          "uid":  "sre-bigquery"
-                                      },
-                       "description":  "BigQuery app_logs.stdout. Error rate = 5xx requests divided by all requests per minute.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "line",
-                                                                           "fillOpacity":  10,
-                                                                           "lineWidth":  2
-                                                                       },
-                                                            "min":  0,
-                                                            "unit":  "percent"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  12,
-                                       "x":  0,
-                                       "y":  0
-                                   },
-                       "id":  1,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "datasource":  {
-                                                              "type":  "grafana-bigquery-datasource",
-                                                              "uid":  "sre-bigquery"
-                                                          },
-                                           "editorMode":  "code",
-                                           "format":  0,
-                                           "location":  "US",
-                                           "rawQuery":  true,
-                                           "rawSql":  "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, jsonPayload.app AS app, ROUND(SAFE_DIVIDE(COUNTIF(jsonPayload.status \u003e= 500), COUNT(*)) * 100, 2) AS error_rate_pct FROM `sre-assessment-516401-d6.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.path IS NOT NULL AND (\u0027$cluster\u0027 = \u0027All\u0027 OR jsonPayload.cluster = \u0027$cluster\u0027) GROUP BY time, app ORDER BY time",
-                                           "refId":  "A"
-                                       }
-                                   ],
-                       "title":  "Application error rate (% of requests returning 5xx)",
-                       "type":  "timeseries"
-                   },
-                   {
-                       "datasource":  {
-                                          "type":  "grafana-bigquery-datasource",
-                                          "uid":  "sre-bigquery"
-                                      },
-                       "description":  "BigQuery app_logs.stdout, latency measured inside the apps.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "line",
-                                                                           "fillOpacity":  5,
-                                                                           "lineWidth":  2
-                                                                       },
-                                                            "min":  0,
-                                                            "unit":  "ms"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  12,
-                                       "x":  12,
-                                       "y":  0
-                                   },
-                       "id":  2,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "datasource":  {
-                                                              "type":  "grafana-bigquery-datasource",
-                                                              "uid":  "sre-bigquery"
-                                                          },
-                                           "editorMode":  "code",
-                                           "format":  0,
-                                           "location":  "US",
-                                           "rawQuery":  true,
-                                           "rawSql":  "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(50)], 1) AS p50, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(95)], 1) AS p95, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(99)], 1) AS p99 FROM `sre-assessment-516401-d6.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.latency_ms IS NOT NULL AND (\u0027$cluster\u0027 = \u0027All\u0027 OR jsonPayload.cluster = \u0027$cluster\u0027) GROUP BY time ORDER BY time",
-                                           "refId":  "A"
-                                       }
-                                   ],
-                       "title":  "Request latency percentiles (p50 / p95 / p99)",
-                       "type":  "timeseries"
-                   },
-                   {
-                       "datasource":  {
-                                          "type":  "stackdriver",
-                                          "uid":  "sre-monitoring"
-                                      },
-                       "description":  "Cloud Monitoring kubernetes.io/container/restart_count, summed per namespace. A flat zero line means no restarts.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "line",
-                                                                           "fillOpacity":  10,
-                                                                           "lineWidth":  2
-                                                                       },
-                                                            "decimals":  0,
-                                                            "min":  0,
-                                                            "unit":  "short"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  12,
-                                       "x":  0,
-                                       "y":  9
-                                   },
-                       "id":  3,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "aliasBy":  "{{resource.label.namespace_name}}",
-                                           "datasource":  {
-                                                              "type":  "stackdriver",
-                                                              "uid":  "sre-monitoring"
-                                                          },
-                                           "queryType":  "timeSeriesList",
-                                           "refId":  "A",
-                                           "timeSeriesList":  {
-                                                                  "alignmentPeriod":  "cloud-monitoring-auto",
-                                                                  "crossSeriesReducer":  "REDUCE_SUM",
-                                                                  "filters":  [
-                                                                                  "metric.type",
-                                                                                  "=",
-                                                                                  "kubernetes.io/container/restart_count"
-                                                                              ],
-                                                                  "groupBys":  [
-                                                                                   "resource.label.namespace_name"
-                                                                               ],
-                                                                  "perSeriesAligner":  "ALIGN_DELTA",
-                                                                  "projectName":  "sre-assessment-516401-d6",
-                                                                  "view":  "FULL"
-                                                              }
-                                       }
-                                   ],
-                       "title":  "Pod restart counts by namespace",
-                       "type":  "timeseries"
-                   },
-                   {
-                       "datasource":  {
-                                          "type":  "grafana-bigquery-datasource",
-                                          "uid":  "sre-bigquery"
-                                      },
-                       "description":  "BigQuery app_logs.stdout. Shows how traffic is spread across the two clusters.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "bars",
-                                                                           "fillOpacity":  60,
-                                                                           "stacking":  {
-                                                                                            "mode":  "normal"
-                                                                                        }
-                                                                       },
-                                                            "min":  0,
-                                                            "unit":  "reqpm"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  12,
-                                       "x":  12,
-                                       "y":  9
-                                   },
-                       "id":  4,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "datasource":  {
-                                                              "type":  "grafana-bigquery-datasource",
-                                                              "uid":  "sre-bigquery"
-                                                          },
-                                           "editorMode":  "code",
-                                           "format":  0,
-                                           "location":  "US",
-                                           "rawQuery":  true,
-                                           "rawSql":  "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, jsonPayload.cluster AS cluster, COUNT(*) AS requests FROM `sre-assessment-516401-d6.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.path IS NOT NULL AND (\u0027$cluster\u0027 = \u0027All\u0027 OR jsonPayload.cluster = \u0027$cluster\u0027) GROUP BY time, cluster ORDER BY time",
-                                           "refId":  "A"
-                                       }
-                                   ],
-                       "title":  "Requests per minute by cluster",
-                       "type":  "timeseries"
-                   },
-                   {
-                       "datasource":  {
-                                          "type":  "stackdriver",
-                                          "uid":  "sre-monitoring"
-                                      },
-                       "description":  "Cloud Monitoring kubernetes.io/container/cpu/core_usage_time, as a rate, summed per namespace.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "line",
-                                                                           "fillOpacity":  10,
-                                                                           "lineWidth":  2
-                                                                       },
-                                                            "min":  0,
-                                                            "unit":  "short"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  12,
-                                       "x":  0,
-                                       "y":  18
-                                   },
-                       "id":  5,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "aliasBy":  "{{resource.label.namespace_name}}",
-                                           "datasource":  {
-                                                              "type":  "stackdriver",
-                                                              "uid":  "sre-monitoring"
-                                                          },
-                                           "queryType":  "timeSeriesList",
-                                           "refId":  "A",
-                                           "timeSeriesList":  {
-                                                                  "alignmentPeriod":  "cloud-monitoring-auto",
-                                                                  "crossSeriesReducer":  "REDUCE_SUM",
-                                                                  "filters":  [
-                                                                                  "metric.type",
-                                                                                  "=",
-                                                                                  "kubernetes.io/container/cpu/core_usage_time"
-                                                                              ],
-                                                                  "groupBys":  [
-                                                                                   "resource.label.namespace_name"
-                                                                               ],
-                                                                  "perSeriesAligner":  "ALIGN_RATE",
-                                                                  "projectName":  "sre-assessment-516401-d6",
-                                                                  "view":  "FULL"
-                                                              }
-                                       }
-                                   ],
-                       "title":  "CPU usage by namespace (cores)",
-                       "type":  "timeseries"
-                   },
-                   {
-                       "datasource":  {
-                                          "type":  "stackdriver",
-                                          "uid":  "sre-monitoring"
-                                      },
-                       "description":  "Cloud Monitoring kubernetes.io/container/memory/used_bytes, summed per namespace.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "line",
-                                                                           "fillOpacity":  10,
-                                                                           "lineWidth":  2
-                                                                       },
-                                                            "min":  0,
-                                                            "unit":  "bytes"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  12,
-                                       "x":  12,
-                                       "y":  18
-                                   },
-                       "id":  6,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "aliasBy":  "{{resource.label.namespace_name}}",
-                                           "datasource":  {
-                                                              "type":  "stackdriver",
-                                                              "uid":  "sre-monitoring"
-                                                          },
-                                           "queryType":  "timeSeriesList",
-                                           "refId":  "A",
-                                           "timeSeriesList":  {
-                                                                  "alignmentPeriod":  "cloud-monitoring-auto",
-                                                                  "crossSeriesReducer":  "REDUCE_SUM",
-                                                                  "filters":  [
-                                                                                  "metric.type",
-                                                                                  "=",
-                                                                                  "kubernetes.io/container/memory/used_bytes"
-                                                                              ],
-                                                                  "groupBys":  [
-                                                                                   "resource.label.namespace_name"
-                                                                               ],
-                                                                  "perSeriesAligner":  "ALIGN_MEAN",
-                                                                  "projectName":  "sre-assessment-516401-d6",
-                                                                  "view":  "FULL"
-                                                              }
-                                       }
-                                   ],
-                       "title":  "Memory usage by namespace",
-                       "type":  "timeseries"
-                   },
-                   {
-                       "datasource":  {
-                                          "type":  "stackdriver",
-                                          "uid":  "sre-monitoring"
-                                      },
-                       "description":  "Requests blocked by the Cloud Armor policy, from the log-based metric sre_armor_decisions (rule 1000 = SQL injection, 1010 = cross-site scripting, 1020 = rate limit). Empty means nothing was blocked. See alerts in terraform/06-alerts.",
-                       "fieldConfig":  {
-                                           "defaults":  {
-                                                            "custom":  {
-                                                                           "drawStyle":  "bars",
-                                                                           "fillOpacity":  60,
-                                                                           "lineWidth":  1
-                                                                       },
-                                                            "decimals":  0,
-                                                            "min":  0,
-                                                            "unit":  "short"
-                                                        },
-                                           "overrides":  [
-
-                                                         ]
-                                       },
-                       "gridPos":  {
-                                       "h":  9,
-                                       "w":  24,
-                                       "x":  0,
-                                       "y":  27
-                                   },
-                       "id":  7,
-                       "options":  {
-                                       "legend":  {
-                                                      "displayMode":  "list",
-                                                      "placement":  "bottom"
-                                                  },
-                                       "tooltip":  {
-                                                       "mode":  "multi"
-                                                   }
-                                   },
-                       "targets":  [
-                                       {
-                                           "aliasBy":  "rule {{metric.label.rule}}",
-                                           "datasource":  {
-                                                              "type":  "stackdriver",
-                                                              "uid":  "sre-monitoring"
-                                                          },
-                                           "queryType":  "timeSeriesList",
-                                           "refId":  "A",
-                                           "timeSeriesList":  {
-                                                                  "alignmentPeriod":  "60s",
-                                                                  "crossSeriesReducer":  "REDUCE_SUM",
-                                                                  "filters":  [
-                                                                                  "metric.type",
-                                                                                  "=",
-                                                                                  "logging.googleapis.com/user/sre_armor_decisions",
-                                                                                  "AND",
-                                                                                  "metric.label.outcome",
-                                                                                  "=",
-                                                                                  "DENY"
-                                                                              ],
-                                                                  "groupBys":  [
-                                                                                   "metric.label.rule"
-                                                                               ],
-                                                                  "perSeriesAligner":  "ALIGN_DELTA",
-                                                                  "projectName":  "sre-assessment-516401-d6",
-                                                                  "view":  "FULL"
-                                                              }
-                                       }
-                                   ],
-                       "title":  "Cloud Armor denied requests per minute, by rule",
-                       "type":  "timeseries"
-                   }
-               ],
-    "refresh":  "1m",
-    "schemaVersion":  39,
-    "tags":  [
-                 "sre-assessment",
-                 "gke",
-                 "bigquery"
-             ],
-    "templating":  {
-                       "list":  [
-                                    {
-                                        "current":  {
-                                                        "selected":  true,
-                                                        "text":  "All",
-                                                        "value":  "All"
-                                                    },
-                                        "label":  "Cluster",
-                                        "name":  "cluster",
-                                        "options":  [
-                                                        {
-                                                            "selected":  true,
-                                                            "text":  "All",
-                                                            "value":  "All"
-                                                        },
-                                                        {
-                                                            "selected":  false,
-                                                            "text":  "gke-primary",
-                                                            "value":  "gke-primary"
-                                                        },
-                                                        {
-                                                            "selected":  false,
-                                                            "text":  "gke-secondary",
-                                                            "value":  "gke-secondary"
-                                                        }
-                                                    ],
-                                        "query":  "All,gke-primary,gke-secondary",
-                                        "type":  "custom"
-                                    }
-                                ]
-                   },
-    "time":  {
-                 "from":  "now-3h",
-                 "to":  "now"
-             },
-    "timezone":  "utc",
-    "title":  "SRE Assessment - Platform Overview",
-    "uid":  "sre-platform",
-    "version":  3
+{
+  "description": "Application errors and latency from BigQuery log exports, plus pod restarts and resource usage from Cloud Monitoring.",
+  "links": [
+    {
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [
+        "sre-assessment"
+      ],
+      "title": "SRE dashboards",
+      "type": "dashboards"
+    },
+    {
+      "icon": "external link",
+      "targetBlank": true,
+      "title": "Cloud Trace (console)",
+      "type": "link",
+      "url": "https://console.cloud.google.com/traces/list?project=sre-assessment-516401-d6"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery app_logs.stdout. Error rate = 5xx requests divided by all requests per minute.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          },
+          "min": 0,
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, jsonPayload.app AS app, ROUND(SAFE_DIVIDE(COUNTIF(jsonPayload.status >= 500), COUNT(*)) * 100, 2) AS error_rate_pct FROM `sre-assessment-516401-d6.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.path IS NOT NULL AND ('$cluster' = 'All' OR jsonPayload.cluster = '$cluster') GROUP BY time, app ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Application error rate (% of requests returning 5xx)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery app_logs.stdout, latency measured inside the apps.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 5,
+            "lineWidth": 2
+          },
+          "min": 0,
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(50)], 1) AS p50, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(95)], 1) AS p95, ROUND(APPROX_QUANTILES(jsonPayload.latency_ms, 100)[OFFSET(99)], 1) AS p99 FROM `sre-assessment-516401-d6.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.latency_ms IS NOT NULL AND ('$cluster' = 'All' OR jsonPayload.cluster = '$cluster') GROUP BY time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Request latency percentiles (p50 / p95 / p99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "sre-monitoring"
+      },
+      "description": "Cloud Monitoring kubernetes.io/container/restart_count, summed per namespace. A flat zero line means no restarts.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          },
+          "decimals": 0,
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "aliasBy": "{{resource.label.namespace_name}}",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "sre-monitoring"
+          },
+          "queryType": "timeSeriesList",
+          "refId": "A",
+          "timeSeriesList": {
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "filters": [
+              "metric.type",
+              "=",
+              "kubernetes.io/container/restart_count"
+            ],
+            "groupBys": [
+              "resource.label.namespace_name"
+            ],
+            "perSeriesAligner": "ALIGN_DELTA",
+            "projectName": "sre-assessment-516401-d6",
+            "view": "FULL"
+          }
+        }
+      ],
+      "title": "Pod restart counts by namespace",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-bigquery-datasource",
+        "uid": "sre-bigquery"
+      },
+      "description": "BigQuery app_logs.stdout. Shows how traffic is spread across the two clusters.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "min": 0,
+          "unit": "reqpm"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-bigquery-datasource",
+            "uid": "sre-bigquery"
+          },
+          "editorMode": "code",
+          "format": 0,
+          "location": "US",
+          "rawQuery": true,
+          "rawSql": "SELECT TIMESTAMP_TRUNC(timestamp, MINUTE) AS time, jsonPayload.cluster AS cluster, COUNT(*) AS requests FROM `sre-assessment-516401-d6.app_logs.stdout` WHERE $__timeFilter(timestamp) AND jsonPayload.path IS NOT NULL AND ('$cluster' = 'All' OR jsonPayload.cluster = '$cluster') GROUP BY time, cluster ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Requests per minute by cluster",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "sre-monitoring"
+      },
+      "description": "Cloud Monitoring kubernetes.io/container/cpu/core_usage_time, as a rate, summed per namespace.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          },
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "aliasBy": "{{resource.label.namespace_name}}",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "sre-monitoring"
+          },
+          "queryType": "timeSeriesList",
+          "refId": "A",
+          "timeSeriesList": {
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "filters": [
+              "metric.type",
+              "=",
+              "kubernetes.io/container/cpu/core_usage_time"
+            ],
+            "groupBys": [
+              "resource.label.namespace_name"
+            ],
+            "perSeriesAligner": "ALIGN_RATE",
+            "projectName": "sre-assessment-516401-d6",
+            "view": "FULL"
+          }
+        }
+      ],
+      "title": "CPU usage by namespace (cores)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "sre-monitoring"
+      },
+      "description": "Cloud Monitoring kubernetes.io/container/memory/used_bytes, summed per namespace.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          },
+          "min": 0,
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "aliasBy": "{{resource.label.namespace_name}}",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "sre-monitoring"
+          },
+          "queryType": "timeSeriesList",
+          "refId": "A",
+          "timeSeriesList": {
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "filters": [
+              "metric.type",
+              "=",
+              "kubernetes.io/container/memory/used_bytes"
+            ],
+            "groupBys": [
+              "resource.label.namespace_name"
+            ],
+            "perSeriesAligner": "ALIGN_MEAN",
+            "projectName": "sre-assessment-516401-d6",
+            "view": "FULL"
+          }
+        }
+      ],
+      "title": "Memory usage by namespace",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "stackdriver",
+        "uid": "sre-monitoring"
+      },
+      "description": "Requests blocked by the Cloud Armor policy, from the log-based metric sre_armor_decisions (rule 1000 = SQL injection, 1010 = cross-site scripting, 1020 = rate limit). Empty means nothing was blocked. See alerts in terraform/06-alerts.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "decimals": 0,
+          "min": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "aliasBy": "rule {{metric.label.rule}}",
+          "datasource": {
+            "type": "stackdriver",
+            "uid": "sre-monitoring"
+          },
+          "queryType": "timeSeriesList",
+          "refId": "A",
+          "timeSeriesList": {
+            "alignmentPeriod": "60s",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "filters": [
+              "metric.type",
+              "=",
+              "logging.googleapis.com/user/sre_armor_decisions",
+              "AND",
+              "metric.label.outcome",
+              "=",
+              "DENY"
+            ],
+            "groupBys": [
+              "metric.label.rule"
+            ],
+            "perSeriesAligner": "ALIGN_DELTA",
+            "projectName": "sre-assessment-516401-d6",
+            "view": "FULL"
+          }
+        }
+      ],
+      "title": "Cloud Armor denied requests per minute, by rule",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "tags": [
+    "sre-assessment",
+    "gke",
+    "bigquery"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "All"
+        },
+        "label": "Cluster",
+        "name": "cluster",
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "All"
+          },
+          {
+            "selected": false,
+            "text": "gke-primary",
+            "value": "gke-primary"
+          },
+          {
+            "selected": false,
+            "text": "gke-secondary",
+            "value": "gke-secondary"
+          }
+        ],
+        "query": "All,gke-primary,gke-secondary",
+        "type": "custom"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "title": "SRE Assessment - Platform Overview",
+  "uid": "sre-platform",
+  "version": 4
 }
