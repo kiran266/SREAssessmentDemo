@@ -332,3 +332,11 @@ Status values: **Accepted** (in force), **Proposed** (agreed in principle, not b
 - **Security boundary:** The redirect secures the application URL after the client follows it; it does not encrypt the initial HTTP request or protect it from interception. TLS from the load balancer to pods remains out of scope.
 - **Verification required before apply:** Terraform plan must show only the expected change to the HTTP redirect URL map. After apply and propagation, verify raw IP, apex, `www`, and an unexpected host all return a redirect to the canonical HTTPS host with path/query retained; verify HTTPS endpoints still return 200 with a valid certificate; confirm no public HTTP request returns app content.
 - **Rollback:** Restore the prior HTTP URL map only if required. Because redirects may be cached, rollback should be treated as an exceptional recovery action.
+
+## D21. Profiler screenshots, alert-email evidence, and current repository revision
+- **Status:** Evidence and documentation updated.
+- **Context:** D18 recorded that a Profiler profile had not been viewed, and D3/D13 recorded that alert email delivery had not been confirmed. Redacted screenshots were later added to `docs/evidence/26-*`.
+- **Profiler evidence:** App A's screenshot shows 109 CPU profiles with the version filter set to “All versions”; it does not prove that those profiles are v3-only. App B's screenshot shows 108 CPU profiles with the filter set to `v3`. The README now links both screenshots and distinguishes those claims.
+- **Alert evidence:** A redacted email screenshot confirms that at least one Cloud Armor alert email reached the inbox. It does not establish delivery for every alert policy or notification.
+- **Repository status:** Following the evidence commit, local `main` and `origin/main` are at `e263b2baec7446e4c9e3d25810e5d049f73c4979`. D19's `a435677` reference records the earlier verification; the README now reports the current revision.
+- **Evidence:** `docs/evidence/26-profiler-app-a-redacted.png`, `docs/evidence/26-profiler-app-b-redacted.png`, and `docs/evidence/26-cloud-alert-email-redacted.png`.
